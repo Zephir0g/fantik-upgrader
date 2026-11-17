@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Аккаунт')}"></head>
+
+<body class="page-account">
+	<header th:replace="~{fragments/layout :: topbar('account')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="account">
+		<div class="notice" th:if="${notice}" th:text="${notice}">Готово</div>
+
+		<!-- Вход выполнен -->
+		<section class="account__card" th:if="${account}">
+			<p class="hero__kicker">Аккаунт</p>
+			<h1>Привет, <span th:text="${account.username()}">fantik</span>!</h1>
+			<p class="account__lead">Прогресс сохраняется за аккаунтом. Войди под этим ником на телефоне или
+				другом компьютере — там будут те же уровень, достижения и текущий забег.</p>
+			<dl class="career">
+				<div>
+					<dt>Уровень</dt>
+					<dd th:text="${profile.level()}">1</dd>
+				</div>
+				<div>
+					<dt>Достижения</dt>
+					<dd><span th:text="${profile.unlocked()}">0</span> из <span th:text="${profile.total()}">19</span></dd>
+				</div>
+				<div>
+					<dt>Забегов</dt>
+					<dd th:text="${runCount}">0</dd>
+				</div>
+				<div>
+					<dt>Аккаунт с</dt>
+					<dd th:text="${account.since()}">01.01.2026</dd>
+				</div>
+			</dl>
+			<div class="account__actions">
+				<a class="btn btn--primary" th:href="@{/}">К игре</a>
+				<form method="post" th:action="@{/account/logout}">
+					<button class="btn btn--ghost" type="submit">Выйти</button>
+				</form>
+			</div>
+			<p class="account__note">После выхода этот браузер снова станет гостем. Прогресс аккаунта никуда не
+				денется — просто войди ещё раз.</p>
+		</section>
+
+		<!-- Гость -->
+		<th:block th:unless="${account}">
+			<section class="account__intro">
+				<p class="hero__kicker">Аккаунт</p>
+				<h1>Сохрани прогресс</h1>
+				<p class="account__lead">Сейчас ты играешь гостем: уровень, достижения и забеги привязаны к cookie
+					этого браузера. Почистишь cookie или зайдёшь с телефона — начнёшь с нуля. С аккаунтом прогресс
+					хранится на сервере и открывается с любого устройства по нику и паролю.</p>
+			</section>
+
+			<div class="account__forms">
+				<form class="account__card" id="register" method="post" th:action="@{/account/register}">
+					<h2>Регистрация</h2>
+					<p class="account__hint">Всё, что ты уже наиграл гостем, перейдёт в новый аккаунт.</p>
+					<div class="alert" th:if="${registerError}" th:text="${registerError}">Ошибка</div>
+					<label class="field">
+						<span>Ник</span>
+						<input type="text" name="username" th:value="${registerName}" required minlength="3"
+							maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false"
+							pattern="[A-Za-z0-9_.\-А-Яа-яЁё]{3,20}"
+							title="От 3 до 20 символов: буквы, цифры, «_», «-» или «.»">
+					</label>
+					<label class="field">
+						<span>Пароль</span>
+						<input type="password" name="password" required minlength="6" maxlength="72"
+							autocomplete="new-password">
+					</label>
+					<label class="field">
+						<span>Пароль ещё раз</span>
+						<input type="password" name="repeat" required minlength="6" maxlength="72"
+							autocomplete="new-password">
+					</label>
+					<button class="btn btn--primary btn--block" type="submit">Создать аккаунт</button>
+					<p class="account__fine">Почту не спрашиваем, поэтому восстановить пароль нельзя — запиши его.
+						Не используй пароль от Steam или почты: это игра на фантики.</p>
+				</form>
+
+				<form class="account__card" id="login" method="post" th:action="@{/account/login}">
+					<h2>Вход</h2>
+					<p class="account__hint">Уже есть аккаунт? Гостевой прогресс этого браузера не пропадёт: он вернётся,
+						если выйти из аккаунта.</p>
+					<div class="alert" th:if="${loginError}" th:text="${loginError}">Ошибка</div>
+					<label class="field">
+						<span>Ник</span>
+						<input type="text" name="username" th:value="${loginName}" required maxlength="20"
+							autocomplete="username" autocapitalize="off" spellcheck="false">
+					</label>
+					<label class="field">
+						<span>Пароль</span>
+						<input type="password" name="password" required maxlength="72" autocomplete="current-password">
+					</label>
+					<button class="btn btn--mint btn--block" type="submit">Войти</button>
+				</form>
+			</div>
+		</th:block>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+</body>
+
+</html>

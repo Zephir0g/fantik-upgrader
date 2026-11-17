@@ -22,6 +22,10 @@
 		</section>
 
 		<div class="alert" th:if="${error}" th:text="${error}">Ошибка</div>
+		<div class="notice" th:if="${notice}" th:text="${notice}">С возвращением!</div>
+		<p class="guest-hint" th:unless="${account}">👤 Ты играешь гостем — прогресс живёт только в этом браузере.
+			<a th:href="@{/account}">Заведи аккаунт</a>, чтобы уровень, достижения и забеги не потерялись и были
+			доступны с любого устройства.</p>
 
 		<section class="resume" th:if="${activeRun}">
 			<div class="resume__info">

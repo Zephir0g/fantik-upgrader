@@ -42,8 +42,10 @@ public class SchemaPatch implements ApplicationRunner {
 	@Override
 	public void run(ApplicationArguments args) throws SQLException {
 		try (Connection connection = dataSource.getConnection()) {
-			if (!"H2".equalsIgnoreCase(connection.getMetaData().getDatabaseProductName())) {
-				return;
+			String product = connection.getMetaData().getDatabaseProductName();
+			log.info("Database: {} {}", product, connection.getMetaData().getDatabaseProductVersion());
+			if (!"H2".equalsIgnoreCase(product)) {
+				return; // PostgreSQL заводится текущей версией с нуля, чинить нечего
 			}
 		}
 		for (Map<String, Object> constraint : checkConstraints()) {

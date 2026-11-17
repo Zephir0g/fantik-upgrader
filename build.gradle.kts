@@ -26,10 +26,17 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
 	// Skinport отдаёт прайс-лист только в Brotli, в JDK декодера нет
 	implementation("org.brotli:dec:0.1.2")
+	// Только хэширование паролей (BCrypt), без фильтров Spring Security
+	implementation("org.springframework.security:spring-security-crypto")
 	runtimeOnly("com.h2database:h2")
+	// Внешняя база на хостинге (переменная DATABASE_URL), локально по-прежнему H2
+	runtimeOnly("org.postgresql:postgresql")
 	annotationProcessor("org.springframework.boot:spring-boot-configuration-processor")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+	// Настоящий PostgreSQL в тестах, без Docker: схема и запросы проверяются на той же СУБД, что и на хостинге
+	testImplementation("io.zonky.test:embedded-postgres:2.2.2")
+	testImplementation(platform("io.zonky.test.postgres:embedded-postgres-binaries-bom:17.12.0"))
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

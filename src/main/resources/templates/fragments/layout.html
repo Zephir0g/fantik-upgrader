@@ -48,6 +48,12 @@
 					th:text="${profile.levelXp()} + ' / ' + ${profile.levelSize()} + ' XP'">0 / 100 XP</span>
 			</span>
 		</a>
+		<!-- Гость видит «Войти», вошедший — свой ник -->
+		<a class="account-link" th:href="@{/account}" th:classappend="${account} ? 'is-signed'"
+			th:title="${account} ? 'Аккаунт' : 'Войти или завести аккаунт, чтобы прогресс не потерялся'">
+			<span aria-hidden="true">👤</span>
+			<span class="account-link__name" th:text="${account} ? ${account.username()} : 'Войти'">Войти</span>
+		</a>
 	</header>
 
 	<div th:fragment="ticker" class="ticker">

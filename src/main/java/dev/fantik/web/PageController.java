@@ -19,7 +19,6 @@ import dev.fantik.steam.SteamInventoryClient.SteamInventory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.multipart.MultipartFile;
@@ -47,12 +46,6 @@ public class PageController {
 		this.game = game;
 		this.achievements = achievements;
 		this.steam = steam;
-	}
-
-	/** Уровень игрока для шапки на каждой странице. */
-	@ModelAttribute("profile")
-	public ProgressViews.Profile profile(@CurrentPlayer String playerId) {
-		return achievements.profileView(playerId);
 	}
 
 	@GetMapping("/")
