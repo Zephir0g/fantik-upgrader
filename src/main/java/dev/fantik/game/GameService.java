@@ -29,6 +29,7 @@ import dev.fantik.game.repo.UpgradeRecordRepository;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
 import dev.fantik.market.SkinMeta;
+import dev.fantik.market.SteamGame;
 import dev.fantik.progress.AchievementService;
 import dev.fantik.steam.SteamInventoryClient.SteamInventory;
 import dev.fantik.steam.SteamInventoryClient.SteamItem;
@@ -53,7 +54,6 @@ public class GameService {
 	private final GameRunRepository runs;
 	private final UpgradeRecordRepository upgrades;
 	private final RunLedger ledger;
-	private final MarketService market;
 	private final SkinKitGenerator kits;
 	private final AchievementService achievements;
 	private final FantikProperties.Game rules;
@@ -61,12 +61,10 @@ public class GameService {
 	private final SecureRandom random = new SecureRandom();
 
 	public GameService(GameRunRepository runs, UpgradeRecordRepository upgrades, RunLedger ledger,
-			MarketService market, SkinKitGenerator kits, AchievementService achievements,
-			FantikProperties properties) {
+			SkinKitGenerator kits, AchievementService achievements, FantikProperties properties) {
 		this.runs = runs;
 		this.upgrades = upgrades;
 		this.ledger = ledger;
-		this.market = market;
 		this.kits = kits;
 		this.achievements = achievements;
 		this.rules = properties.game();
@@ -75,27 +73,34 @@ public class GameService {
 
 	// ------------------------------------------------------------------ старт забега
 
-	/** Новый забег-рогалик: случайный набор скинов на сумму бюджета выбранной сложности. */
+	/** Новый забег-рогалик на скинах CS2. */
 	@Transactional
 	public void startRoguelike(String playerId, String difficultyId, BigDecimal goal) {
+		startRoguelike(playerId, SteamGame.CS2, difficultyId, goal);
+	}
+
+	/** Новый забег-рогалик: случайный набор предметов игры на сумму бюджета выбранной сложности. */
+	@Transactional
+	public void startRoguelike(String playerId, SteamGame game, String difficultyId, BigDecimal goal) {
 		FantikProperties.Difficulty difficulty = rules.difficulty(difficultyId)
 				.orElseThrow(() -> new GameException("BAD_DIFFICULTY", "Неизвестная сложность"));
 		BigDecimal budget = difficulty.startBudget().setScale(2, RoundingMode.DOWN);
 		BigDecimal checkedGoal = checkGoal(goal, budget);
-		ledger.requireMarket();
+		ledger.requireMarket(game);
 
-		Kit kit = kits.starter(budget, random);
+		Kit kit = kits.starter(ledger.market(game), budget, random);
 		if (kit.items().isEmpty()) {
 			throw new GameException("MARKET_NOT_READY", "Не получилось собрать стартовый набор — попробуй ещё раз");
 		}
 		ledger.abandonActive(playerId);
-		GameRun run = runs.save(new GameRun(playerId, GameMode.ROGUELIKE, difficulty.id(), checkedGoal, budget,
-				kit.leftover(), difficulty.houseEdge()));
+		GameRun run = runs.save(new GameRun(playerId, game, GameMode.ROGUELIKE, difficulty.id(), checkedGoal,
+				budget, kit.leftover(), difficulty.houseEdge()));
 		List<InventoryItem> starter = new ArrayList<>();
 		for (MarketItem item : kit.items()) {
 			starter.add(RunLedger.newItem(run, item, ItemOrigin.STARTER));
 		}
 		ledger.grantAll(starter);
+		achievements.onRunStarted(run);
 	}
 
 	/**
@@ -111,7 +116,9 @@ public class GameService {
 				.filter(m -> goalMultiplier != null && m.compareTo(goalMultiplier) == 0)
 				.findFirst()
 				.orElseThrow(() -> new GameException("BAD_GOAL", "Такой цели нет в списке"));
-		ledger.requireMarket();
+		SteamGame game = inventory.game();
+		ledger.requireMarket(game);
+		MarketService market = ledger.market(game);
 		record Priced(SteamItem item, BigDecimal price) {
 		}
 		List<Priced> priced = inventory.items().stream()
@@ -119,7 +126,8 @@ public class GameService {
 				.sorted(Comparator.comparing(Priced::price).reversed())
 				.toList();
 		if (priced.isEmpty()) {
-			throw new GameException("STEAM_EMPTY", "В этом инвентаре нет предметов CS2 с рыночной ценой");
+			throw new GameException("STEAM_EMPTY", "В этом инвентаре нет предметов " + game.title()
+					+ " с рыночной ценой");
 		}
 		int keep = Math.min(steamConfig.maxItems(), priced.size());
 		BigDecimal change = priced.subList(keep, priced.size()).stream()
@@ -128,7 +136,8 @@ public class GameService {
 		BigDecimal goal = worth.multiply(multiplier).setScale(2, RoundingMode.UP);
 
 		ledger.abandonActive(playerId);
-		GameRun run = new GameRun(playerId, GameMode.STEAM, null, goal, worth, change, rules.steamHouseEdge());
+		GameRun run = new GameRun(playerId, game, GameMode.STEAM, null, goal, worth, change,
+				rules.steamHouseEdge());
 		run.linkSteamProfile(inventory.steamId(), inventory.profileName());
 		runs.save(run);
 		List<InventoryItem> imported = new ArrayList<>();
@@ -141,6 +150,7 @@ public class GameService {
 					ItemOrigin.STEAM));
 		}
 		ledger.grantAll(imported);
+		achievements.onRunStarted(run);
 	}
 
 	// ------------------------------------------------------------------ чтение
@@ -155,6 +165,12 @@ public class GameService {
 	@Transactional
 	public Optional<RunView> overview(String playerId) {
 		return ledger.current(playerId).map(run -> ledger.settle(run, false).run());
+	}
+
+	/** Игра последнего забега игрока — её стартовая страница предлагает по умолчанию. */
+	@Transactional(readOnly = true)
+	public SteamGame lastGame(String playerId) {
+		return runs.findFirstByPlayerIdOrderByIdDesc(playerId).map(GameRun::getSteamGame).orElse(SteamGame.CS2);
 	}
 
 	@Transactional(readOnly = true)
@@ -188,7 +204,7 @@ public class GameService {
 		GameRun run = ledger.requireActive(playerId);
 		Stake stake = ledger.collectStake(run, request.itemIds(), request.balanceAmount());
 
-		MarketItem target = market.find(request.target())
+		MarketItem target = ledger.market(run).find(request.target())
 				.orElseThrow(() -> new GameException("TARGET_GONE", "Этот скин пропал с рынка — выбери другой"));
 		BigDecimal chance = UpgradeMath.chance(stake.total(), target.price(), run.getHouseEdge());
 		if (chance.compareTo(rules.maxChance()) > 0) {
@@ -222,7 +238,7 @@ public class GameService {
 	public GameStateView sell(String playerId, List<Long> itemIds) {
 		GameRun run = ledger.requireActive(playerId);
 		List<InventoryItem> sold = ledger.ownedItems(run, itemIds);
-		BigDecimal proceeds = ledger.valueOf(sold);
+		BigDecimal proceeds = ledger.valueOf(run, sold);
 		ledger.remove(sold);
 		run.credit(proceeds);
 		return ledger.settle(run);
@@ -236,7 +252,7 @@ public class GameService {
 	@Transactional
 	public BuyResult buy(String playerId, String target, BigDecimal expectedPrice) {
 		GameRun run = ledger.requireActive(playerId);
-		MarketItem item = market.find(target)
+		MarketItem item = ledger.market(run).find(target)
 				.orElseThrow(() -> new GameException("TARGET_GONE", "Этот скин пропал с рынка — выбери другой"));
 		if (expectedPrice != null && item.price().compareTo(expectedPrice) > 0) {
 			throw new GameException("PRICE_CHANGED",
@@ -265,21 +281,22 @@ public class GameService {
 		if (!rules.splitParts().contains(parts)) {
 			throw new GameException("BAD_SPLIT", "На столько частей дробить нельзя");
 		}
-		ledger.requireMarket();
+		ledger.requireMarket(run.getSteamGame());
+		MarketService market = ledger.market(run);
 		List<InventoryItem> sources = ledger.ownedItems(run, itemIds);
 		ledger.requireRoom(run, (long) sources.size() * (parts - 1));
 
 		List<InventoryItem> pieces = new ArrayList<>();
 		BigDecimal change = BigDecimal.ZERO;
 		for (InventoryItem source : sources) {
-			BigDecimal price = ledger.quoteOf(source).price();
+			BigDecimal price = ledger.quoteOf(run, source).price();
 			BigDecimal piecePrice = price.divide(BigDecimal.valueOf(parts), 2, RoundingMode.DOWN);
 			if (piecePrice.compareTo(rules.splitMinPiece()) < 0) {
 				SkinName name = SkinName.parse(source.getMarketHashName());
-				throw new GameException("TOO_CHEAP_TO_SPLIT",
-						name.title() + " | " + name.subtitle() + " слишком дешёвый, чтобы делить его на " + parts);
+				String label = name.subtitle().isEmpty() ? name.title() : name.title() + " | " + name.subtitle();
+				throw new GameException("TOO_CHEAP_TO_SPLIT", label + " слишком дешёвый, чтобы делить его на " + parts);
 			}
-			Kit kit = kits.equalParts(price, parts, Set.of(source.getMarketHashName()), random);
+			Kit kit = kits.equalParts(market, price, parts, Set.of(source.getMarketHashName()), random);
 			for (MarketItem piece : kit.items()) {
 				pieces.add(RunLedger.newItem(run, piece, ItemOrigin.SPLIT));
 			}

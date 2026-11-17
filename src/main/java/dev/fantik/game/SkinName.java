@@ -1,11 +1,13 @@
 package dev.fantik.game;
 
+import java.util.List;
 import java.util.Map;
 
 /**
  * Рыночное имя предмета, разобранное на части для карточки:
  * {@code "★ StatTrak™ Karambit | Doppler (Factory New)"} -> Karambit / Doppler / FN / StatTrak.
- * Работает и для не-скинов из инвентаря Steam (кейсы, наклейки) — у них просто нет износа.
+ * Работает и для не-скинов из инвентаря Steam (кейсы, наклейки) — у них просто нет износа, — и для
+ * косметики Dota 2: {@code "Inscribed Dragonclaw Hook"} -> Dragonclaw Hook / Inscribed.
  */
 public record SkinName(String title, String subtitle, String wear, boolean stattrak, boolean souvenir) {
 
@@ -15,6 +17,11 @@ public record SkinName(String title, String subtitle, String wear, boolean statt
 			"Field-Tested", "FT",
 			"Well-Worn", "WW",
 			"Battle-Scarred", "BS");
+
+	/** Качества предметов Dota 2: приставка к имени, которая делает его отдельным лотом на рынке. */
+	private static final List<String> DOTA_QUALITIES = List.of("Inscribed", "Autographed", "Genuine", "Unusual",
+			"Heroic", "Frozen", "Corrupted", "Exalted", "Elder", "Cursed", "Auspicious", "Infused", "Ascendant",
+			"Legacy", "Favored");
 
 	public static SkinName parse(String marketHashName) {
 		String rest = marketHashName.trim();
@@ -42,6 +49,13 @@ public record SkinName(String title, String subtitle, String wear, boolean statt
 			}
 		}
 		int separator = rest.indexOf(" | ");
+		if (separator < 0 && !star && wear == null) {
+			for (String quality : DOTA_QUALITIES) {
+				if (rest.startsWith(quality + " ") && rest.length() > quality.length() + 1) {
+					return new SkinName(rest.substring(quality.length() + 1), quality, null, false, false);
+				}
+			}
+		}
 		String title = separator < 0 ? rest : rest.substring(0, separator);
 		String subtitle = separator < 0 ? (star ? "Vanilla" : "") : rest.substring(separator + 3);
 		return new SkinName(star ? "★ " + title : title, subtitle, wear, stattrak, souvenir);

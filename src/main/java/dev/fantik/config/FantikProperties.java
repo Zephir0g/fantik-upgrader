@@ -5,22 +5,49 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
+import dev.fantik.market.SteamGame;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Все настройки игры и источников цен ({@code fantik.*} в application.yml). */
 @ConfigurationProperties(prefix = "fantik")
 public record FantikProperties(Market market, Game game, Crash crash, Steam steam) {
 
+/**
+	 * Рынки. Общие настройки — здесь, источники цен и справочник — у каждой игры свои.
+	 *
+	 * @param cacheDir              кэш CS2 лежит прямо в нём, кэш Dota 2 — в подпапке dota2
+	 * @param maxReferenceDeviation во сколько раз живая цена может уйти от справочной цены Skinport
+	 */
 	public record Market(
 			boolean autoRefresh,
 			Duration refreshInterval,
+			String cacheDir,
+			BigDecimal maxReferenceDeviation,
+			Feed cs2,
+			Feed dota2) {
+
+		public Feed feed(SteamGame game) {
+			return game == SteamGame.DOTA2 ? dota2 : cs2;
+		}
+	}
+
+	/**
+	 * Источники одной игры.
+	 *
+	 * @param providers     порядок источников живых цен: первый — основной
+	 * @param marketUrl     прайс-лист market.csgo.com / market.dota2.net
+	 * @param skinportUrl   прайс-лист Skinport: резервные живые цены и справочные цены для якоря
+	 * @param catalogUrl    справочник предметов (названия, редкость, картинки)
+	 * @param catalogMaxAge как часто перечитывать справочник
+	 * @param unanchoredMax потолок цены предмета, для которого нет справочной цены; пусто — без потолка
+	 */
+	public record Feed(
 			List<String> providers,
+			String marketUrl,
 			String skinportUrl,
-			String marketCsgoUrl,
 			String catalogUrl,
 			Duration catalogMaxAge,
-			String cacheDir,
-			BigDecimal maxReferenceDeviation) {
+			BigDecimal unanchoredMax) {
 	}
 
 	/**

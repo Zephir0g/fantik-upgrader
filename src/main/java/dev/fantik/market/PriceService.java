@@ -19,17 +19,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 
-import dev.fantik.config.FantikProperties;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Живые цены всех предметов CS2.
+ * Живые цены всех предметов одной игры ({@link SteamGame}): у CS2 и Dota 2 свои экземпляры.
  *
  * <p><b>Один рынок за раз.</b> Рынки оценивают один и тот же скин по-разному, поэтому смена источника —
  * это скачок капитала у игрока. Пока текущий источник отвечает, сервис остаётся на нём; другой
@@ -38,9 +34,10 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p><b>Якорь.</b> Живая цена — это самый дешёвый лот, и у редких скинов она прыгает в сотни раз.
  * Поэтому каждая цена удерживается в коридоре вокруг справочной цены ({@link ReferencePriceProvider}):
- * не дальше чем в {@code fantik.market.max-reference-deviation} раз.
+ * не дальше чем в {@code fantik.market.max-reference-deviation} раз. Предмету без справочной цены
+ * можно запретить стоить больше {@code unanchored-max}: у неликвидной косметики Dota 2 единственный
+ * лот бывает выставлен за сотни тысяч долларов.
  */
-@Service
 public class PriceService {
 
 	private static final Logger log = LoggerFactory.getLogger(PriceService.class);
@@ -82,14 +79,25 @@ public class PriceService {
 			Map<String, BigDecimal> reference, Long referenceUpdatedAtMs) {
 	}
 
-	/** Снимок справочных цен, вшитый в jar: с него стартует якорь, пока Skinport не ответил. */
-	private static final String SEED_RESOURCE = "/seed/reference-prices.json.gz";
+	/**
+	 * Настройки одного рынка.
+	 *
+	 * @param order          порядок источников из настроек: первый — основной
+	 * @param maxDeviation   во сколько раз живая цена может уйти от справочной; null или <= 1 — без якоря
+	 * @param unanchoredMax  потолок цены предмета без справочной цены; null — без потолка
+	 * @param seedResource   снимок справочных цен, вшитый в jar: с него стартует якорь, пока Skinport не ответил
+	 */
+	public record Settings(List<String> order, BigDecimal maxDeviation, BigDecimal unanchoredMax, Path cacheDir,
+			Duration refreshInterval, String seedResource) {
+	}
 
 	private final Map<String, PriceProvider> providers;
 	private final List<String> order;
 	private final ReferencePriceProvider referenceProvider;
 	private final BigDecimal maxDeviation;
-	private final SkinCatalog catalog;
+	private final BigDecimal unanchoredMax;
+	private final String seedResource;
+	private final Catalog catalog;
 	private final JsonMapper json;
 	private final Path snapshotFile;
 	private final long tickIntervalMs;
@@ -108,31 +116,29 @@ public class PriceService {
 	private long referenceUpdatedAtMs;
 	private long lastSnapshotMs;
 
-	@Autowired
-	public PriceService(List<PriceProvider> providers, List<ReferencePriceProvider> referenceProviders,
-			SkinCatalog catalog, JsonMapper json, FantikProperties properties) {
-		this(providers, referenceProviders, catalog, json, properties, Clock.systemUTC());
-	}
-
-	/** Для тестов: время можно двигать вручную. */
-	PriceService(List<PriceProvider> providers, List<ReferencePriceProvider> referenceProviders, SkinCatalog catalog,
-			JsonMapper json, FantikProperties properties, Clock clock) {
-		FantikProperties.Market config = properties.market();
+	/**
+	 * @param referenceProvider источник справочных цен; null — якорь только по вшитому снимку
+	 * @param clock             в тестах время двигается вручную
+	 */
+	public PriceService(List<PriceProvider> providers, ReferencePriceProvider referenceProvider, Catalog catalog,
+			JsonMapper json, Settings settings, Clock clock) {
 		this.providers = providers.stream().collect(Collectors.toMap(PriceProvider::id, Function.identity()));
-		this.order = config.providers();
-		BigDecimal deviation = config.maxReferenceDeviation();
+		this.order = settings.order();
+		BigDecimal deviation = settings.maxDeviation();
 		boolean anchoring = deviation != null && deviation.compareTo(BigDecimal.ONE) > 0;
 		this.maxDeviation = anchoring ? deviation : null;
-		this.referenceProvider = anchoring && !referenceProviders.isEmpty() ? referenceProviders.get(0) : null;
+		this.unanchoredMax = anchoring ? settings.unanchoredMax() : null;
+		this.referenceProvider = anchoring ? referenceProvider : null;
+		this.seedResource = settings.seedResource();
 		this.catalog = catalog;
 		this.json = json;
-		this.snapshotFile = Path.of(config.cacheDir(), "prices.json");
-		this.tickIntervalMs = config.refreshInterval().toMillis();
+		this.snapshotFile = settings.cacheDir().resolve("prices.json");
+		this.tickIntervalMs = settings.refreshInterval().toMillis();
 		this.clock = clock;
 	}
 
-	@PostConstruct
-	void loadSnapshot() {
+	/** Цены и справочные цены с диска (или из вшитого снимка). Сеть не трогает. */
+	public void load() {
 		readSnapshotFile();
 		if (maxDeviation != null && reference.isEmpty()) {
 			seedReference();
@@ -249,7 +255,10 @@ public class PriceService {
 	 * а без якоря на витрину попадают лоты с ценой в сотни раз выше настоящей.
 	 */
 	private void seedReference() {
-		try (InputStream resource = PriceService.class.getResourceAsStream(SEED_RESOURCE)) {
+		if (seedResource == null) {
+			return;
+		}
+		try (InputStream resource = PriceService.class.getResourceAsStream(seedResource)) {
 			if (resource == null) {
 				return;
 			}
@@ -257,7 +266,7 @@ public class PriceService {
 					new TypeReference<Map<String, BigDecimal>>() {
 					});
 			this.reference = Map.copyOf(seed);
-			log.info("Reference prices seeded from the bundled snapshot: {} items", seed.size());
+			log.info("Reference prices seeded from {}: {} items", seedResource, seed.size());
 		}
 		catch (IOException | RuntimeException e) {
 			log.warn("Cannot read bundled reference prices: {}", e.getMessage());
@@ -314,6 +323,10 @@ public class PriceService {
 		List<Mover> movers = new ArrayList<>();
 		int changed = 0;
 		for (Map.Entry<String, BigDecimal> entry : fresh.entrySet()) {
+			if (unanchoredMax != null && entry.getValue().compareTo(unanchoredMax) > 0
+					&& !reference.containsKey(entry.getKey())) {
+				continue; // проверить цену не с чем, а такой лот слишком дорог, чтобы верить ему на слово
+			}
 			BigDecimal price = anchor(entry.getKey(), entry.getValue()).setScale(2, RoundingMode.HALF_UP).max(CENT);
 			Quote old = quotes.get(entry.getKey());
 			if (old == null) {

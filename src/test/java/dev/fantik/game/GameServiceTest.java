@@ -17,8 +17,11 @@ import dev.fantik.game.dto.UpgradeRequest;
 import dev.fantik.game.dto.UpgradeResult;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
+import dev.fantik.market.Markets;
+import dev.fantik.market.SteamGame;
 import dev.fantik.steam.SteamInventoryClient.SteamInventory;
 import dev.fantik.steam.SteamInventoryClient.SteamItem;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,7 +42,15 @@ class GameServiceTest {
 	private GameService game;
 
 	@Autowired
+	private Markets markets;
+
+	/** Рынок CS2: на нём идут забеги, начатые без выбора игры. */
 	private MarketService market;
+
+	@BeforeEach
+	void cs2Market() {
+		market = markets.of(SteamGame.CS2);
+	}
 
 	private static String newPlayer() {
 		return UUID.randomUUID().toString();

@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import dev.fantik.config.FantikProperties;
 import dev.fantik.market.SkinportPriceProvider.Item;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -140,11 +139,38 @@ class PriceServiceTest {
 	}
 
 	private PriceService newService() {
-		FantikProperties properties = new FantikProperties(new FantikProperties.Market(false, Duration.ofSeconds(60),
-				List.of("main", "backup"), "http://unused.invalid", "http://unused.invalid", "http://unused.invalid",
-				Duration.ofDays(7), cacheDir.toString(), new BigDecimal("2.0")), null, null, null);
-		SkinCatalog emptyCatalog = new SkinCatalog(new HttpFetcher(), json, properties);
-		return new PriceService(List.of(backup, main), List.of(reference), emptyCatalog, json, properties, clock);
+		return newService(null);
+	}
+
+	private PriceService newService(BigDecimal unanchoredMax) {
+		SkinCatalog emptyCatalog = new SkinCatalog(new HttpFetcher(), json, "http://unused.invalid", Duration.ofDays(7),
+				cacheDir);
+		return new PriceService(List.of(backup, main), reference, emptyCatalog, json,
+				new PriceService.Settings(List.of("main", "backup"), new BigDecimal("2.0"), unanchoredMax, cacheDir,
+						Duration.ofSeconds(60), "/seed/reference-prices.json.gz"),
+				clock);
+	}
+
+	@Test
+	void anExpensiveLotWithoutAReferencePriceIsNotTrusted() {
+		// Так у Dota 2: обычный предмет, выставленный одним лотом за сотни тысяч долларов
+		reference.prices.put("item-1", new BigDecimal("500"));
+		main.price = new BigDecimal("600");
+		PriceService capped = newService(new BigDecimal("50"));
+
+		capped.refresh();
+
+		assertThat(capped.price("item-1")).hasValue(new BigDecimal("600.00"));
+		assertThat(capped.price("item-2")).isEmpty();
+	}
+
+	@Test
+	void cheapLotsWithoutAReferencePriceStay() {
+		PriceService capped = newService(new BigDecimal("50"));
+
+		capped.refresh();
+
+		assertThat(capped.price("item-2")).hasValue(new BigDecimal("10.00"));
 	}
 
 	@Test
@@ -236,7 +262,7 @@ class PriceServiceTest {
 		backup.failing = true;
 
 		PriceService restarted = newService();
-		restarted.loadSnapshot();
+		restarted.load();
 
 		assertThat(restarted.status().ready()).isTrue();
 		assertThat(restarted.status().fromCache()).isTrue();
@@ -304,7 +330,7 @@ class PriceServiceTest {
 
 		clock.advance(Duration.ofMinutes(1));
 		PriceService restarted = newService();
-		restarted.loadSnapshot();
+		restarted.load();
 		main.price = new BigDecimal("1017.73");
 		restarted.refresh();
 
@@ -317,7 +343,7 @@ class PriceServiceTest {
 	void onAnEmptyCacheTheAnchorStartsFromTheBundledSnapshot() {
 		reference.failing = true;
 		PriceService fresh = newService();
-		fresh.loadSnapshot();
+		fresh.load();
 
 		// AK-47 | Redline (Field-Tested) есть в снимке; лот за $5000 — заведомый выброс
 		main.price = new BigDecimal("5000");

@@ -17,10 +17,13 @@ import dev.fantik.game.model.GameRun;
 import dev.fantik.game.model.InventoryItem;
 import dev.fantik.game.model.ItemOrigin;
 import dev.fantik.game.model.RunStatus;
+import dev.fantik.game.repo.GameRunRepository;
 import dev.fantik.game.repo.InventoryItemRepository;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
+import dev.fantik.market.Markets;
 import dev.fantik.market.SkinMeta;
+import dev.fantik.market.SteamGame;
 import org.springframework.stereotype.Service;
 
 /**
@@ -48,17 +51,26 @@ public class AchievementService {
 	private final PlayerProfileRepository profiles;
 	private final PlayerAchievementRepository achievements;
 	private final InventoryItemRepository items;
+	private final GameRunRepository runs;
 	private final SkinKitGenerator kits;
-	private final MarketService market;
+	private final Markets markets;
 	private final SecureRandom random = new SecureRandom();
 
 	public AchievementService(PlayerProfileRepository profiles, PlayerAchievementRepository achievements,
-			InventoryItemRepository items, SkinKitGenerator kits, MarketService market) {
+			InventoryItemRepository items, GameRunRepository runs, SkinKitGenerator kits, Markets markets) {
 		this.profiles = profiles;
 		this.achievements = achievements;
 		this.items = items;
+		this.runs = runs;
 		this.kits = kits;
-		this.market = market;
+		this.markets = markets;
+	}
+
+	/** Забег начат: если раньше игрок играл в другую игру — «Два мира». */
+	public void onRunStarted(GameRun run) {
+		if (runs.playedOtherGame(run.getPlayerId(), run.getSteamGame().code())) {
+			unlock(run, Achievement.BOTH_GAMES);
+		}
 	}
 
 	// ------------------------------------------------------------------ события игры
@@ -126,21 +138,31 @@ public class AchievementService {
 	}
 
 	/**
-	 * Проверяет инвентарь на ножи и перчатки.
+	 * Проверяет инвентарь на главные редкости: нож и перчатки в CS2, аркану и Unusual-предмет в Dota 2.
+	 * Считаются только предметы, добытые в игре: апгрейдом, крешем, покупкой, дроблением или наградой.
 	 *
 	 * @return true, если выдана награда и инвентарь изменился
 	 */
 	public boolean onInventory(GameRun run, List<InventoryItem> owned) {
+		boolean dota = run.getSteamGame() == SteamGame.DOTA2;
+		MarketService market = markets.of(run.getSteamGame());
 		boolean knife = false;
 		boolean gloves = false;
 		for (InventoryItem item : owned) {
-			if (!item.getMarketHashName().startsWith("★")) {
+			// Засчитывается только добытое в игре: стартовый набор и импорт из Steam — не «получил»
+			if (item.getOrigin() == ItemOrigin.STARTER || item.getOrigin() == ItemOrigin.STEAM) {
 				continue;
 			}
-			String category = market.find(item.getMarketHashName()).map(MarketItem::meta).map(SkinMeta::category)
-					.orElse("");
-			knife |= "Knives".equals(category);
-			gloves |= "Gloves".equals(category);
+			String name = item.getMarketHashName();
+			if (dota) {
+				gloves |= name.startsWith("Unusual ");
+			}
+			else if (!name.startsWith("★")) {
+				continue;
+			}
+			String category = market.find(name).map(MarketItem::meta).map(SkinMeta::category).orElse("");
+			knife |= dota ? "Arcana".equals(category) : "Knives".equals(category);
+			gloves |= !dota && "Gloves".equals(category);
 		}
 		boolean changed = false;
 		if (knife) {
@@ -233,7 +255,7 @@ public class AchievementService {
 			return false;
 		}
 		BigDecimal value = run.getStartWorth().multiply(achievement.rewardShare()).setScale(2, RoundingMode.DOWN);
-		Optional<MarketItem> skin = kits.prize(value, random);
+		Optional<MarketItem> skin = kits.prize(markets.of(run.getSteamGame()), value, random);
 		if (skin.isEmpty()) {
 			return false;
 		}

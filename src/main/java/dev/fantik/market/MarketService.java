@@ -11,15 +11,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 
-import jakarta.annotation.PostConstruct;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.stereotype.Service;
 
 /**
- * Витрина апгрейдера: скины из справочника, у которых сейчас есть цена, отсортированные по ней.
- * Индекс неизменяемый и целиком подменяется после каждого обновления цен.
+ * Витрина одной игры: предметы из справочника, у которых сейчас есть цена, отсортированные по ней.
+ * Индекс неизменяемый и целиком подменяется после каждого обновления цен. Экземпляры создаёт
+ * {@link Markets} — по одному на {@link SteamGame}.
  */
-@Service
 public class MarketService {
 
 	public record Page(List<MarketItem> items, int total, int page, int pages) {
@@ -28,21 +26,29 @@ public class MarketService {
 	private record Index(List<MarketItem> sorted, Map<String, MarketItem> byName) {
 	}
 
-	private final SkinCatalog catalog;
+	private final SteamGame game;
+	private final Catalog catalog;
 	private final PriceService prices;
 	private final ApplicationEventPublisher events;
 
 	private volatile Index index = new Index(List.of(), Map.of());
 
-	public MarketService(SkinCatalog catalog, PriceService prices, ApplicationEventPublisher events) {
+	public MarketService(SteamGame game, Catalog catalog, PriceService prices, ApplicationEventPublisher events) {
+		this.game = game;
 		this.catalog = catalog;
 		this.prices = prices;
 		this.events = events;
 	}
 
-	@PostConstruct
-	void init() {
+	/** Справочник и цены с диска, затем индекс витрины. Сеть не трогает. */
+	public void load() {
+		catalog.load();
+		prices.load();
 		rebuild();
+	}
+
+	public SteamGame game() {
+		return game;
 	}
 
 	/** Один такт обновления: справочник (если устарел), цены, индекс, событие для браузеров. */
@@ -50,7 +56,7 @@ public class MarketService {
 		catalog.ensureFresh();
 		Optional<PriceService.Refresh> refresh = prices.refresh();
 		rebuild();
-		events.publishEvent(new PricesUpdatedEvent(
+		events.publishEvent(new PricesUpdatedEvent(game,
 				prices.status(),
 				refresh.map(PriceService.Refresh::changed).orElse(0),
 				refresh.map(PriceService.Refresh::movers).orElse(List.of())));
@@ -68,12 +74,17 @@ public class MarketService {
 		return prices.status();
 	}
 
+	/** Скины, сильнее всего изменившиеся в цене за последнее обновление (для бегущей строки). */
+	public List<PriceService.Mover> lastMovers() {
+		return prices.lastMovers();
+	}
+
 	/** Скин с витрины по рыночному имени. */
 	public Optional<MarketItem> find(String marketHashName) {
 		return Optional.ofNullable(index.byName().get(marketHashName));
 	}
 
-	/** Цена любого предмета CS2, в том числе не скина (кейсы, наклейки из инвентаря Steam). */
+	/** Цена любого предмета игры, в том числе не с витрины (кейсы, наклейки из инвентаря Steam). */
 	public Optional<PriceService.Quote> quote(String marketHashName) {
 		return prices.quote(marketHashName);
 	}

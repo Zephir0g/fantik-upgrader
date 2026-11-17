@@ -10,10 +10,15 @@
 	<main class="home">
 
 		<section class="hero">
-			<p class="hero__kicker">Симулятор апгрейдера скинов CS2</p>
+			<nav th:replace="~{fragments/layout :: gameSwitch('/')}"></nav>
+			<p class="hero__kicker" th:text="'Симулятор апгрейдера ' + ${game.itemsTitle()}">Симулятор апгрейдера скинов
+				CS2</p>
 			<h1 class="hero__title">Раскрути набор<br>до <span class="hl">$10&nbsp;000</span></h1>
-			<p class="hero__lead">Настоящие скины и живые цены с рынка — и ни одного настоящего доллара.
-				Ставишь скины, крутишь рулетку, забираешь скин подороже. Или остаёшься ни с чем.</p>
+			<p class="hero__lead" th:if="${game.name() == 'DOTA2'}">Настоящие арканы, бессмертные и курьеры по живым
+				ценам с рынка — и ни одного настоящего доллара. Ставишь предметы, крутишь рулетку, забираешь предмет
+				подороже. Или остаёшься ни с чем.</p>
+			<p class="hero__lead" th:unless="${game.name() == 'DOTA2'}">Настоящие скины и живые цены с рынка — и ни одного
+				настоящего доллара. Ставишь скины, крутишь рулетку, забираешь скин подороже. Или остаёшься ни с чем.</p>
 			<ul class="hero__facts">
 				<li><b>0 ₽</b> вложений: платить здесь негде и нечем</li>
 				<li><b>Живые цены</b> обновляются каждую минуту</li>
@@ -29,7 +34,8 @@
 
 		<section class="resume" th:if="${activeRun}">
 			<div class="resume__info">
-				<p class="resume__label">Забег в разгаре · <span th:text="${activeRun.modeTitle()}">Рогалик</span></p>
+				<p class="resume__label">Забег в разгаре · <span th:text="${activeRun.gameTitle()}">CS2</span> ·
+					<span th:text="${activeRun.modeTitle()}">Рогалик</span></p>
 				<p class="resume__worth">
 					<b th:text="'$' + ${#numbers.formatDecimal(activeRun.netWorth(), 1, 'COMMA', 2, 'POINT')}">$120.00</b>
 					<span>из <span
@@ -51,9 +57,10 @@
 				<header class="mode__head">
 					<span class="mode__badge">Режим 1</span>
 					<h2>Рогалик</h2>
-					<p>Выдаём случайный набор скинов. Проиграл всё — забег окончен, следующий начнётся с новым
-						набором.</p>
+					<p th:text="'Выдаём случайный набор ' + ${game.itemsTitle()} + '. Проиграл всё — забег окончен, следующий начнётся с новым набором.'">
+						Выдаём случайный набор скинов. Проиграл всё — забег окончен, следующий начнётся с новым набором.</p>
 				</header>
+				<input type="hidden" name="game" th:value="${game.code()}">
 
 				<fieldset class="picks">
 					<legend>Сложность</legend>
@@ -90,9 +97,10 @@
 				<header class="mode__head">
 					<span class="mode__badge mode__badge--mint">Режим 2</span>
 					<h2>Свой инвентарь</h2>
-					<p>Игра читает твой открытый инвентарь CS2 и выдаёт виртуальные копии предметов. Комиссия
-						<span th:text="${steamEdgePercent}">5</span>%.</p>
+					<p>Игра читает твой открытый инвентарь <span th:text="${game.title()}">CS2</span> и выдаёт
+						виртуальные копии предметов. Комиссия <span th:text="${steamEdgePercent}">5</span>%.</p>
 				</header>
+				<input type="hidden" name="game" th:value="${game.code()}">
 
 				<div class="alert" th:if="${steamError}" th:text="${steamError}">Ошибка импорта</div>
 
@@ -164,7 +172,8 @@
 			<li>Узнай свой SteamID64 — это 17 цифр. Они есть в ссылке на профиль вида
 				<code>steamcommunity.com/profiles/7656…</code>, а ещё в Steam: меню профиля → «Об аккаунте».</li>
 			<li>Открой в браузере ссылку, подставив свои цифры:
-				<code>steamcommunity.com/inventory/<b>твой_SteamID64</b>/730/2?l=english&amp;count=1000</code></li>
+				<code>steamcommunity.com/inventory/<b>твой_SteamID64</b>/<span th:text="${game.appId()}">730</span>/2?l=english&amp;count=1000</code>
+				<span th:text="'(' + ${game.appId()} + ' — это ' + ${game.title()} + ')'">(730 — это CS2)</span></li>
 			<li>Откроется страница с текстом. Сохрани её как файл: Ctrl+S.</li>
 			<li>Выбери этот файл кнопкой «Выбрать файлы». Поле со ссылкой на профиль можно оставить пустым.</li>
 			<li>Нажми «Импортировать и играть».</li>

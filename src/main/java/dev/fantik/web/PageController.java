@@ -11,6 +11,7 @@ import java.util.Optional;
 import dev.fantik.game.GameException;
 import dev.fantik.game.GameService;
 import dev.fantik.game.dto.RunView;
+import dev.fantik.market.SteamGame;
 import dev.fantik.progress.AchievementService;
 import dev.fantik.progress.ProgressViews;
 import dev.fantik.steam.SteamImportException;
@@ -109,34 +110,38 @@ public class PageController {
 
 	@PostMapping("/start/roguelike")
 	public String startRoguelike(@CurrentPlayer String playerId, @RequestParam String difficulty,
-			@RequestParam long goal, @RequestParam(defaultValue = "/play") String next, RedirectAttributes redirect) {
+			@RequestParam long goal, @RequestParam(defaultValue = "/play") String next,
+			@RequestParam(name = "game", defaultValue = "cs2") String gameCode, RedirectAttributes redirect) {
+		SteamGame steamGame = SteamGame.fromCode(gameCode);
 		try {
-			game.startRoguelike(playerId, difficulty, BigDecimal.valueOf(goal));
+			game.startRoguelike(playerId, steamGame, difficulty, BigDecimal.valueOf(goal));
 			return "redirect:" + safeNext(next);
 		}
 		catch (GameException e) {
 			redirect.addFlashAttribute("error", e.getMessage());
-			return "redirect:/";
+			return "redirect:/?game=" + steamGame.code();
 		}
 	}
 
 	@PostMapping("/start/steam")
 	public String startSteam(@CurrentPlayer String playerId, @RequestParam(required = false) String steamRef,
 			@RequestParam(required = false) List<MultipartFile> inventoryFile, @RequestParam BigDecimal multiplier,
-			RedirectAttributes redirect) {
+			@RequestParam(name = "game", defaultValue = "cs2") String gameCode, RedirectAttributes redirect) {
+		SteamGame steamGame = SteamGame.fromCode(gameCode);
 		try {
 			// Файл, сохранённый игроком из браузера, важнее ссылки: это запасной путь на случай,
 			// когда Steam не отвечает на автоматические запросы
 			List<byte[]> pages = readUploads(inventoryFile);
 			// Сеть — до транзакции: пока Steam думает, база не заблокирована
-			SteamInventory inventory = pages.isEmpty() ? steam.fetch(steamRef) : steam.parse(pages);
+			SteamInventory inventory = pages.isEmpty() ? steam.fetch(steamRef, steamGame)
+					: steam.parse(pages, steamGame);
 			game.startSteam(playerId, inventory, multiplier);
 			return "redirect:/play";
 		}
 		catch (SteamImportException | GameException e) {
 			redirect.addFlashAttribute("steamError", e.getMessage());
 			redirect.addFlashAttribute("steamRef", steamRef);
-			return "redirect:/";
+			return "redirect:/?game=" + steamGame.code();
 		}
 	}
 
@@ -150,6 +155,8 @@ public class PageController {
 	private String gamePage(String playerId, String section, Model model) {
 		Optional<RunView> run = game.overview(playerId);
 		if (run.filter(RunView::active).isPresent()) {
+			// Витрина, фильтры и лента цен — той игры, предметами которой идёт забег
+			model.addAttribute("game", SteamGame.fromCode(run.get().game()));
 			return section;
 		}
 		String[] copy = NO_RUN_COPY.get(section);

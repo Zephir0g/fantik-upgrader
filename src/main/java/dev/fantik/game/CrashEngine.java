@@ -16,6 +16,7 @@ import dev.fantik.game.model.ItemOrigin;
 import dev.fantik.game.repo.CrashRoundRepository;
 import dev.fantik.game.repo.InventoryItemRepository;
 import dev.fantik.market.MarketItem;
+import dev.fantik.market.Markets;
 import dev.fantik.progress.AchievementService;
 import org.springframework.stereotype.Component;
 
@@ -33,17 +34,20 @@ class CrashEngine {
 	private final CrashPointGenerator crashPoints;
 	private final InventoryItemRepository items;
 	private final SkinKitGenerator kits;
+	private final Markets markets;
 	private final AchievementService achievements;
 	private final Clock clock;
 	private final FantikProperties.Crash config;
 	private final SecureRandom random = new SecureRandom();
 
 	CrashEngine(CrashRoundRepository rounds, CrashPointGenerator crashPoints, InventoryItemRepository items,
-			SkinKitGenerator kits, AchievementService achievements, Clock clock, FantikProperties properties) {
+			SkinKitGenerator kits, Markets markets, AchievementService achievements, Clock clock,
+			FantikProperties properties) {
 		this.rounds = rounds;
 		this.crashPoints = crashPoints;
 		this.items = items;
 		this.kits = kits;
+		this.markets = markets;
 		this.achievements = achievements;
 		this.clock = clock;
 		this.config = properties.crash();
@@ -138,7 +142,7 @@ class CrashEngine {
 	private void pay(GameRun run, CrashRound round, BigDecimal multiplier, long atMs) {
 		BigDecimal payout = CrashMath.payout(round.getStake(), multiplier);
 		round.cashOut(multiplier.setScale(2, RoundingMode.DOWN), payout, atMs);
-		Optional<MarketItem> prize = kits.prize(payout, random);
+		Optional<MarketItem> prize = kits.prize(markets.of(run.getSteamGame()), payout, random);
 		if (prize.isPresent()) {
 			MarketItem skin = prize.get();
 			InventoryItem item = items.save(new InventoryItem(run.getId(), skin.name(), skin.meta().image(),

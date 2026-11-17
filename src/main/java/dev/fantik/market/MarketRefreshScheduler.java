@@ -14,12 +14,12 @@ public class MarketRefreshScheduler {
 
 	private static final Logger log = LoggerFactory.getLogger(MarketRefreshScheduler.class);
 
-	private final MarketService market;
+	private final Markets markets;
 	private final TaskScheduler scheduler;
 	private final FantikProperties.Market config;
 
-	public MarketRefreshScheduler(MarketService market, TaskScheduler scheduler, FantikProperties properties) {
-		this.market = market;
+	public MarketRefreshScheduler(Markets markets, TaskScheduler scheduler, FantikProperties properties) {
+		this.markets = markets;
 		this.scheduler = scheduler;
 		this.config = properties.market();
 	}
@@ -34,12 +34,15 @@ public class MarketRefreshScheduler {
 	}
 
 	private void tick() {
-		try {
-			market.refresh();
-		}
-		catch (RuntimeException e) {
-			// Исключение из задачи отменило бы расписание целиком
-			log.error("Market refresh failed", e);
+		for (MarketService market : markets.all()) {
+			try {
+				market.refresh();
+			}
+			catch (RuntimeException e) {
+				// Исключение из задачи отменило бы расписание целиком, а сбой одного рынка — не повод
+				// оставлять без цен другой
+				log.error("Market refresh failed: {}", market.game().title(), e);
+			}
 		}
 	}
 }

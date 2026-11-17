@@ -88,6 +88,26 @@ class PagesSmokeTest {
 	}
 
 	@Test
+	void dota2IsChosenOnTheStartPageAndPlayedEverywhere() throws Exception {
+		HttpResponse<String> home = get("/?game=dota2");
+		assertThat(home.body()).contains("Симулятор апгрейдера предметов Dota 2", "name=\"game\" value=\"dota2\"",
+				"<span>570</span>/2", "dataset.game = \"dota2\"");
+
+		HttpResponse<String> started = postForm("/start/roguelike", "difficulty=regular&goal=1000&game=dota2");
+		assertThat(started.uri().getPath()).isEqualTo("/play");
+		assertThat(started.body()).contains("Любая редкость", "Арканы", "dataset.game = \"dota2\"");
+
+		assertThat(get("/api/game/state").body()).contains("\"game\":\"dota2\"", "\"gameTitle\":\"Dota 2\"");
+		assertThat(get("/api/market/targets?game=dota2&category=Arcana&size=3").body())
+				.contains("\"category\":\"Arcana\"", "Аркана");
+		assertThat(get("/api/market/ticker?game=dota2").body()).contains("\"sourceTitle\":\"market.dota2.net\"");
+		assertThat(get("/shop").body()).contains("Baby Roshan", "Любая редкость");
+		assertThat(get("/runs").body()).contains("game-tag", "Dota 2");
+		// После забега на Dota 2 стартовая страница сама предлагает Dota 2
+		assertThat(get("/").body()).contains("предметов Dota 2");
+	}
+
+	@Test
 	void playerCanStartFromAnInventoryFileSavedInTheBrowser() throws Exception {
 		String inventoryJson = """
 				{"assets": [

@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import dev.fantik.config.FantikProperties;
 import dev.fantik.market.HttpFetcher;
 import dev.fantik.market.HttpFetcher.HttpStatusException;
+import dev.fantik.market.SteamGame;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -21,7 +22,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Читает публичный инвентарь CS2 из Steam Community. Только чтение: ни логина, ни ключей,
+ * Читает публичный инвентарь CS2 или Dota 2 из Steam Community. Только чтение: ни логина, ни ключей,
  * ни трейдов — игра получает список названий и выдаёт их виртуальные копии.
  */
 @Component
@@ -32,8 +33,6 @@ public class SteamInventoryClient {
 	private static final String COMMUNITY = "https://steamcommunity.com";
 	private static final String IMAGE_BASE = "https://community.akamai.steamstatic.com/economy/image/";
 	private static final int PAGE_SIZE = 1000;
-	private static final String NOT_AN_INVENTORY = "Файл не похож на инвентарь Steam. Нужен JSON, который открывается по ссылке "
-			+ "steamcommunity.com/inventory/<SteamID64>/730/2";
 
 	private static final Pattern STEAM_ID = Pattern.compile("^\\d{17}$");
 	private static final Pattern PROFILE_URL = Pattern.compile("/profiles/(\\d{17})");
@@ -46,7 +45,12 @@ public class SteamInventoryClient {
 	public record SteamItem(String marketHashName, String image, String rarityColor) {
 	}
 
-	public record SteamInventory(String steamId, String profileName, List<SteamItem> items) {
+	public record SteamInventory(SteamGame game, String steamId, String profileName, List<SteamItem> items) {
+
+		/** Инвентарь CS2. */
+		public SteamInventory(String steamId, String profileName, List<SteamItem> items) {
+			this(SteamGame.CS2, steamId, profileName, items);
+		}
 	}
 
 	private record Profile(String steamId, String name) {
@@ -65,12 +69,12 @@ public class SteamInventoryClient {
 	/**
 	 * @param reference SteamID64, ссылка на профиль или короткое имя из ссылки вида /id/имя
 	 */
-	public SteamInventory fetch(String reference) {
+	public SteamInventory fetch(String reference, SteamGame game) {
 		Profile profile = resolve(reference == null ? "" : reference.trim());
 		List<SteamItem> items = new ArrayList<>();
 		String startAssetId = null;
 		for (int page = 0; page < config.maxPages(); page++) {
-			InventoryPage inventoryPage = fetchPage(profile.steamId(), startAssetId);
+			InventoryPage inventoryPage = fetchPage(profile.steamId(), game, startAssetId);
 			if (inventoryPage == null) {
 				break;
 			}
@@ -81,8 +85,8 @@ public class SteamInventoryClient {
 			}
 			startAssetId = inventoryPage.lastAssetId();
 		}
-		log.info("Steam inventory import: {} items", items.size());
-		return new SteamInventory(profile.steamId(), profile.name(), items);
+		log.info("Steam inventory import ({}): {} items", game.title(), items.size());
+		return new SteamInventory(game, profile.steamId(), profile.name(), items);
 	}
 
 	/**
@@ -92,6 +96,10 @@ public class SteamInventoryClient {
 	 * @param pages содержимое одной или нескольких страниц ответа steamcommunity.com/inventory/…
 	 */
 	public SteamInventory parse(List<byte[]> pages) {
+		return parse(pages, SteamGame.CS2);
+	}
+
+	public SteamInventory parse(List<byte[]> pages, SteamGame game) {
 		List<SteamItem> items = new ArrayList<>();
 		for (byte[] page : pages) {
 			InventoryPage parsed;
@@ -99,15 +107,20 @@ public class SteamInventoryClient {
 				parsed = json.readValue(page, InventoryPage.class);
 			}
 			catch (RuntimeException e) {
-				throw new SteamImportException(NOT_AN_INVENTORY);
+				throw new SteamImportException(notAnInventory(game));
 			}
 			if (parsed == null || parsed.assets() == null || parsed.descriptions() == null) {
-				throw new SteamImportException(NOT_AN_INVENTORY);
+				throw new SteamImportException(notAnInventory(game));
 			}
 			collect(parsed, items);
 		}
-		log.info("Steam inventory import from file: {} items", items.size());
-		return new SteamInventory(null, null, items);
+		log.info("Steam inventory import from file ({}): {} items", game.title(), items.size());
+		return new SteamInventory(game, null, null, items);
+	}
+
+	private static String notAnInventory(SteamGame game) {
+		return "Файл не похож на инвентарь Steam. Нужен JSON, который открывается по ссылке "
+				+ "steamcommunity.com/inventory/<SteamID64>/" + game.appId() + "/2";
 	}
 
 	/** Раскладывает страницу ответа Steam в плоский список предметов. */
@@ -182,16 +195,16 @@ public class SteamInventoryClient {
 			return http.get(uri, "gzip", body -> new String(body.readAllBytes(), StandardCharsets.UTF_8));
 		}
 		catch (HttpStatusException e) {
-			throw new SteamImportException(statusMessage(e.status()));
+			throw new SteamImportException(statusMessage(e.status(), null));
 		}
 		catch (RuntimeException e) {
 			throw new SteamImportException("Не удалось связаться со Steam. Проверь интернет и попробуй ещё раз");
 		}
 	}
 
-	private InventoryPage fetchPage(String steamId, String startAssetId) {
+	private InventoryPage fetchPage(String steamId, SteamGame game, String startAssetId) {
 		UriComponentsBuilder builder = UriComponentsBuilder
-				.fromUriString(COMMUNITY + "/inventory/" + steamId + "/730/2")
+				.fromUriString(COMMUNITY + "/inventory/" + steamId + "/" + game.appId() + "/2")
 				.queryParam("l", "english")
 				.queryParam("count", PAGE_SIZE);
 		if (startAssetId != null) {
@@ -201,19 +214,20 @@ public class SteamInventoryClient {
 			return http.get(builder.build().toUri(), "gzip", body -> json.readValue(body, InventoryPage.class));
 		}
 		catch (HttpStatusException e) {
-			throw new SteamImportException(statusMessage(e.status()));
+			throw new SteamImportException(statusMessage(e.status(), game));
 		}
 		catch (RuntimeException e) {
 			throw new SteamImportException("Не удалось прочитать инвентарь Steam. Попробуй ещё раз чуть позже");
 		}
 	}
 
-	private static String statusMessage(int status) {
+	private static String statusMessage(int status, SteamGame game) {
 		return switch (status) {
 			case 401, 403 -> "Инвентарь скрыт. Открой его в Steam: Профиль → Настройки приватности → Инвентарь: «Открытый»";
 			case 429 -> "Steam отклонил автоматический запрос (так бывает и с открытым инвентарём). "
 					+ "Попробуй позже или загрузи инвентарь файлом — инструкция ниже";
-			case 400, 404, 500 -> "Steam не отдал инвентарь: профиль не найден или в нём нет предметов CS2";
+			case 400, 404, 500 -> "Steam не отдал инвентарь: профиль не найден"
+					+ (game == null ? "" : " или в нём нет предметов " + game.title());
 			default -> "Steam ответил ошибкой " + status + ". Попробуй позже";
 		};
 	}

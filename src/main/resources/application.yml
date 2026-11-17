@@ -39,21 +39,33 @@ fantik:
     auto-refresh: true
     # Как часто перечитывать цены. Источник может просить реже: Skinport опрашивается не чаще раза в 5 минут.
     refresh-interval: 60s
-    # Первый в списке — основной. Следующий подключается, только если цены не обновлялись 10 минут,
-    # и дальше игра остаётся на нём, пока он отвечает: рынки ценят скины по-разному, лишние
-    # переключения — это скачки капитала у игрока.
-    providers:
-      - marketcsgo
-      - skinport
     # Якорь: живая цена не может уйти от справочной цены Skinport дальше чем в столько раз.
-    # Гасит выбросы у редких скинов, где "цена" — это один случайный лот. 0 — выключить.
+    # Гасит выбросы у редких предметов, где "цена" — это один случайный лот. 0 — выключить.
     max-reference-deviation: 2.0
-    skinport-url: "https://api.skinport.com/v1/items?app_id=730&currency=USD"
-    market-csgo-url: "https://market.csgo.com/api/v2/prices/USD.json"
-    # Справочник скинов (названия, редкость, картинки)
-    catalog-url: "https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/skins_not_grouped.json"
-    catalog-max-age: 7d
+    # Кэш CS2 лежит прямо здесь, кэш Dota 2 — в подпапке dota2
     cache-dir: ./data/cache
+
+    # У каждой игры свои источники. В providers первый — основной; следующий подключается, только
+    # если цены не обновлялись 10 минут, и дальше игра остаётся на нём, пока он отвечает: рынки ценят
+    # предметы по-разному, лишние переключения — это скачки капитала у игрока.
+    cs2:
+      providers: [marketcsgo, skinport]
+      market-url: "https://market.csgo.com/api/v2/prices/USD.json"
+      skinport-url: "https://api.skinport.com/v1/items?app_id=730&currency=USD"
+      # Справочник скинов (названия, редкость, картинки)
+      catalog-url: "https://raw.githubusercontent.com/ByMykel/CSGO-API/main/public/api/en/skins_not_grouped.json"
+      catalog-max-age: 7d
+    dota2:
+      providers: [marketdota, skinport]
+      market-url: "https://market.dota2.net/api/v2/prices/USD.json"
+      skinport-url: "https://api.skinport.com/v1/items?app_id=570&currency=USD"
+      # Справочник (classid и редкость каждого предмета) весит ~70 МБ; в jar вшита свежая выжимка,
+      # поэтому из сети он перечитывается редко
+      catalog-url: "https://market.dota2.net/api/v2/prices/class_instance/USD.json"
+      catalog-max-age: 30d
+      # Предмет без справочной цены Skinport и дороже этого в игру не попадает: у неликвидной
+      # косметики единственный лот бывает выставлен за сотни тысяч долларов
+      unanchored-max: 50
 
   game:
     # Цели "Рогалика" в долларах. На стартовой странице доступны только те, что больше бюджета

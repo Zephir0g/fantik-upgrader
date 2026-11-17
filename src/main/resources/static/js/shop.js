@@ -90,7 +90,7 @@
 
 	function params(page) {
 		const f = S.filter;
-		const p = new URLSearchParams({ sort: f.sort, page, size: PAGE_SIZE });
+		const p = new URLSearchParams({ game: Fantik.game, sort: f.sort, page, size: PAGE_SIZE });
 		if (f.q) {
 			p.set('q', f.q);
 		}

@@ -28,7 +28,9 @@ public record RunView(
 		int wins,
 		String steamName,
 		long startedAtMs,
-		Long finishedAtMs) {
+		Long finishedAtMs,
+		String game,
+		String gameTitle) {
 
 	/** Прогресс к цели в процентах, 0..100. */
 	public int progressPercent() {

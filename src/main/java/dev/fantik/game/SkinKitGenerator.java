@@ -14,9 +14,9 @@ import dev.fantik.market.MarketService;
 import org.springframework.stereotype.Component;
 
 /**
- * Подбирает случайные скины на заданную сумму по текущим ценам: стартовый набор "Рогалика" и
- * части при дроблении. Что не удалось добрать скинами, возвращается сдачей — сумма набора и сдачи
- * всегда равна исходной до цента.
+ * Подбирает случайные предметы на заданную сумму по текущим ценам рынка игры: стартовый набор
+ * "Рогалика", части при дроблении, приз креша и награды. Что не удалось добрать предметами,
+ * возвращается сдачей — сумма набора и сдачи всегда равна исходной до цента.
  */
 @Component
 public class SkinKitGenerator {
@@ -26,14 +26,8 @@ public class SkinKitGenerator {
 
 	private static final BigDecimal CENT = new BigDecimal("0.01");
 
-	private final MarketService market;
-
-	public SkinKitGenerator(MarketService market) {
-		this.market = market;
-	}
-
 	/** Стартовый набор: 3–5 скинов разной цены на всю сумму бюджета. */
-	public Kit starter(BigDecimal budget, Random random) {
+	public Kit starter(MarketService market, BigDecimal budget, Random random) {
 		int pieces = 3 + random.nextInt(3);
 		List<MarketItem> items = new ArrayList<>();
 		Set<String> taken = new HashSet<>();
@@ -44,7 +38,7 @@ public class SkinKitGenerator {
 			// Не последний скин забирает 25–60% остатка, последний — весь остаток
 			double share = last ? 1.0 : 0.25 + random.nextDouble() * 0.35;
 			BigDecimal ceiling = remaining.multiply(BigDecimal.valueOf(share)).setScale(2, RoundingMode.DOWN);
-			Optional<MarketItem> pick = pickBelow(ceiling, taken, random);
+			Optional<MarketItem> pick = pickBelow(market, ceiling, taken, random);
 			if (pick.isPresent()) {
 				items.add(pick.get());
 				taken.add(pick.get().name());
@@ -59,13 +53,13 @@ public class SkinKitGenerator {
 	 *
 	 * @param exclude рыночные имена, которые выдавать нельзя (сам дробимый скин)
 	 */
-	public Kit equalParts(BigDecimal value, int parts, Set<String> exclude, Random random) {
+	public Kit equalParts(MarketService market, BigDecimal value, int parts, Set<String> exclude, Random random) {
 		BigDecimal ceiling = value.divide(BigDecimal.valueOf(parts), 2, RoundingMode.DOWN);
 		List<MarketItem> items = new ArrayList<>();
 		Set<String> taken = new HashSet<>(exclude);
 		BigDecimal remaining = value;
 		for (int i = 0; i < parts; i++) {
-			Optional<MarketItem> pick = pickBelow(ceiling, taken, random);
+			Optional<MarketItem> pick = pickBelow(market, ceiling, taken, random);
 			if (pick.isPresent()) {
 				items.add(pick.get());
 				taken.add(pick.get().name());
@@ -79,7 +73,7 @@ public class SkinKitGenerator {
 	 * Один скин на сумму выигрыша или награды: случайный среди стоящих 90–100% суммы, а если таких
 	 * нет — самый дорогой из тех, что по карману. Пусто, если сумма меньше самого дешёвого скина.
 	 */
-	public Optional<MarketItem> prize(BigDecimal value, Random random) {
+	public Optional<MarketItem> prize(MarketService market, BigDecimal value, Random random) {
 		if (value.compareTo(CENT) < 0) {
 			return Optional.empty();
 		}
@@ -94,7 +88,8 @@ public class SkinKitGenerator {
 	}
 
 	/** Скин чуть дешевле потолка; коридор расширяется, если в узком никого нет. */
-	private Optional<MarketItem> pickBelow(BigDecimal ceiling, Set<String> taken, Random random) {
+	private static Optional<MarketItem> pickBelow(MarketService market, BigDecimal ceiling, Set<String> taken,
+			Random random) {
 		if (ceiling.compareTo(CENT) < 0) {
 			return Optional.empty();
 		}

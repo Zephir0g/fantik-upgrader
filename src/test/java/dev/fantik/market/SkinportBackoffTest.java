@@ -9,10 +9,7 @@ import java.math.BigDecimal;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
-import java.util.List;
 
-import dev.fantik.config.FantikProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,11 +43,17 @@ class SkinportBackoffTest {
 
 	private final StubHttp http = new StubHttp();
 
+	/** Каждый вызов — как после перезапуска: состояние бана читается из файла заново. */
 	private SkinportPriceProvider newProvider() {
-		FantikProperties properties = new FantikProperties(new FantikProperties.Market(false, Duration.ofSeconds(60),
-				List.of("skinport"), "http://skinport.invalid/items", "http://unused.invalid", "http://unused.invalid",
-				Duration.ofDays(7), cacheDir.toString(), new BigDecimal("2.0")), null, null, null);
-		return new SkinportPriceProvider(http, JsonMapper.builder().build(), properties);
+		return newProvider("http://skinport.invalid/items?app_id=730", new SkinportGate(gateFile()));
+	}
+
+	private SkinportPriceProvider newProvider(String url, SkinportGate gate) {
+		return new SkinportPriceProvider(http, JsonMapper.builder().build(), url, gate);
+	}
+
+	private Path gateFile() {
+		return cacheDir.resolve("skinport-retry-after.txt");
 	}
 
 	@Test
@@ -70,6 +73,19 @@ class SkinportBackoffTest {
 
 		SkinportPriceProvider restarted = newProvider();
 		assertThatThrownBy(restarted::fetchPrices).hasMessageContaining("rate limited");
+
+		assertThat(http.calls).isEqualTo(1);
+	}
+
+	@Test
+	void aBanOnTheCs2ListSilencesTheDota2ListToo() {
+		// Skinport считает запросы по IP: прайс-листы разных игр делят один лимит
+		SkinportGate gate = new SkinportGate(gateFile());
+		SkinportPriceProvider cs2 = newProvider("http://skinport.invalid/items?app_id=730", gate);
+		SkinportPriceProvider dota2 = newProvider("http://skinport.invalid/items?app_id=570", gate);
+
+		assertThatThrownBy(cs2::fetchPrices).isInstanceOf(HttpFetcher.HttpStatusException.class);
+		assertThatThrownBy(dota2::fetchReferencePrices).hasMessageContaining("rate limited");
 
 		assertThat(http.calls).isEqualTo(1);
 	}

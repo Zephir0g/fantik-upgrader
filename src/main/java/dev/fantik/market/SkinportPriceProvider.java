@@ -1,21 +1,14 @@
 package dev.fantik.market;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import dev.fantik.config.FantikProperties;
 import dev.fantik.market.HttpFetcher.HttpStatusException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.MappingIterator;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -26,12 +19,10 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>Отдаётся только в Brotli, кэшируется на их стороне на 5 минут и ограничен 8 запросами за
  * 5 минут, поэтому скачанный прайс-лист переиспользуется для обеих ролей и перечитывается не чаще
  * раза в 5 минут. За превышение лимита Skinport банит примерно на полчаса и продлевает бан каждым
- * новым запросом — поэтому срок из {@code Retry-After} соблюдается и переживает перезапуск.
+ * новым запросом — поэтому срок из {@code Retry-After} соблюдается ({@link SkinportGate}). Прайс-листы
+ * CS2 и Dota 2 — разные адреса, но лимит у них общий.
  */
-@Component
 public class SkinportPriceProvider implements PriceProvider, ReferencePriceProvider {
-
-	private static final Logger log = LoggerFactory.getLogger(SkinportPriceProvider.class);
 
 	private static final Duration MIN_INTERVAL = Duration.ofMinutes(5);
 	/**
@@ -48,15 +39,14 @@ public class SkinportPriceProvider implements PriceProvider, ReferencePriceProvi
 	private final HttpFetcher http;
 	private final JsonMapper json;
 	private final URI url;
-	private final Path backoffFile;
+	private final SkinportGate gate;
 	private Listing lastListing;
-	private Long blockedUntilMs;
 
-	public SkinportPriceProvider(HttpFetcher http, JsonMapper json, FantikProperties properties) {
+	public SkinportPriceProvider(HttpFetcher http, JsonMapper json, String url, SkinportGate gate) {
 		this.http = http;
 		this.json = json;
-		this.url = URI.create(properties.market().skinportUrl());
-		this.backoffFile = Path.of(properties.market().cacheDir(), "skinport-retry-after.txt");
+		this.url = URI.create(url);
+		this.gate = gate;
 	}
 
 	@Override
@@ -94,7 +84,7 @@ public class SkinportPriceProvider implements PriceProvider, ReferencePriceProvi
 		if (lastListing != null && now - lastListing.fetchedAtMs() < MIN_INTERVAL.toMillis()) {
 			return lastListing;
 		}
-		long blockedUntil = blockedUntil();
+		long blockedUntil = gate.blockedUntil();
 		if (now < blockedUntil) {
 			throw new IllegalStateException(
 					"rate limited, next attempt in " + ((blockedUntil - now) / 60_000 + 1) + " min");
@@ -107,36 +97,9 @@ public class SkinportPriceProvider implements PriceProvider, ReferencePriceProvi
 			if (e.status() == TOO_MANY_REQUESTS) {
 				long pauseMs = e.retryAfterSeconds() == null ? MIN_INTERVAL.toMillis()
 						: Math.max(MIN_INTERVAL.toMillis(), e.retryAfterSeconds() * 1000);
-				block(now + pauseMs);
+				gate.block(now + pauseMs);
 			}
 			throw e;
-		}
-	}
-
-	private long blockedUntil() {
-		if (blockedUntilMs == null) {
-			long stored = 0;
-			try {
-				if (Files.isRegularFile(backoffFile)) {
-					stored = Long.parseLong(Files.readString(backoffFile).trim());
-				}
-			}
-			catch (IOException | NumberFormatException e) {
-				log.warn("Cannot read {}: {}", backoffFile, e.getMessage());
-			}
-			blockedUntilMs = stored;
-		}
-		return blockedUntilMs;
-	}
-
-	private void block(long untilMs) {
-		blockedUntilMs = untilMs;
-		try {
-			Files.createDirectories(backoffFile.getParent());
-			Files.writeString(backoffFile, Long.toString(untilMs));
-		}
-		catch (IOException e) {
-			log.warn("Cannot save {}: {}", backoffFile, e.getMessage());
 		}
 	}
 

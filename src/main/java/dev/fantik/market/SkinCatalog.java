@@ -14,11 +14,8 @@ import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import dev.fantik.config.FantikProperties;
-import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.MappingIterator;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -27,28 +24,29 @@ import tools.jackson.databind.json.JsonMapper;
  * Исходник весит ~32 МБ, поэтому читается потоком и сохраняется на диск в сжатом виде —
  * после первого запуска приложение стартует без сети.
  */
-@Component
-public class SkinCatalog {
+public class SkinCatalog implements Catalog {
 
 	private static final Logger log = LoggerFactory.getLogger(SkinCatalog.class);
 
 	private final HttpFetcher http;
 	private final JsonMapper json;
-	private final FantikProperties.Market config;
+	private final URI url;
+	private final Duration maxAge;
 	private final Path cacheFile;
 
 	private volatile Map<String, SkinMeta> byName = Map.of();
 	private volatile long fetchedAtMs;
 
-	public SkinCatalog(HttpFetcher http, JsonMapper json, FantikProperties properties) {
+	public SkinCatalog(HttpFetcher http, JsonMapper json, String url, Duration maxAge, Path cacheDir) {
 		this.http = http;
 		this.json = json;
-		this.config = properties.market();
-		this.cacheFile = Path.of(config.cacheDir(), "catalog.json");
+		this.url = URI.create(url);
+		this.maxAge = maxAge;
+		this.cacheFile = cacheDir.resolve("catalog.json");
 	}
 
-	@PostConstruct
-	void loadFromDisk() {
+	@Override
+	public void load() {
 		if (!Files.isRegularFile(cacheFile)) {
 			return;
 		}
@@ -65,10 +63,10 @@ public class SkinCatalog {
 		}
 	}
 
-	/** Скачивает справочник, если его ещё нет или он устарел. Ошибки сети не пробрасывает. */
+	@Override
 	public synchronized void ensureFresh() {
 		long age = System.currentTimeMillis() - fetchedAtMs;
-		if (!byName.isEmpty() && age < config.catalogMaxAge().toMillis()) {
+		if (!byName.isEmpty() && age < maxAge.toMillis()) {
 			return;
 		}
 		try {
@@ -89,20 +87,18 @@ public class SkinCatalog {
 		}
 	}
 
+	@Override
 	public Optional<SkinMeta> find(String marketHashName) {
 		return Optional.ofNullable(byName.get(marketHashName));
 	}
 
+	@Override
 	public Map<String, SkinMeta> all() {
 		return byName;
 	}
 
-	public int size() {
-		return byName.size();
-	}
-
 	private Map<String, SkinMeta> download() {
-		return http.get(URI.create(config.catalogUrl()), "gzip", body -> {
+		return http.get(url, "gzip", body -> {
 			Map<String, SkinMeta> result = new LinkedHashMap<>(32_000);
 			// Одни и те же строки (оружие, редкость, картинка разных степеней износа) повторяются тысячи раз
 			Map<String, String> pool = new HashMap<>();

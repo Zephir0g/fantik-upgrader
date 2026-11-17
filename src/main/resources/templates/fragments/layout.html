@@ -13,6 +13,10 @@
 	<link rel="stylesheet"
 		href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@500;700;900&display=swap">
 	<link rel="stylesheet" th:href="@{/css/app.css}">
+	<!-- Игра страницы (cs2 / dota2): по ней JS выбирает рынок и ленту цен, а CSS — оформление -->
+	<script th:inline="javascript">
+		document.documentElement.dataset.game = /*[[${game != null ? game.code() : 'cs2'}]]*/ 'cs2';
+	</script>
 </head>
 
 <body>
@@ -22,7 +26,9 @@
 			<img class="brand__mark" th:src="@{/img/favicon.svg}" alt="" width="34" height="34">
 			<span class="brand__text">
 				<span class="brand__name">FANTIK</span>
-				<span class="brand__tag">апгрейдер на фантики</span>
+				<span class="brand__tag"
+					th:text="${game != null} ? 'апгрейдер · ' + ${game.title()} : 'апгрейдер на фантики'">апгрейдер на
+					фантики</span>
 			</span>
 		</a>
 		<nav class="topbar__nav" aria-label="Разделы">
@@ -55,6 +61,37 @@
 			<span class="account-link__name" th:text="${account} ? ${account.username()} : 'Войти'">Войти</span>
 		</a>
 	</header>
+
+	<!-- Переключатель игры на стартовой странице и на вкладках без забега -->
+	<nav th:fragment="gameSwitch(path)" class="game-switch" aria-label="Игра">
+		<a th:each="g : ${games}" th:href="@{${path}(game=${g.code()})}" th:classappend="${g == game} ? 'is-active'"
+			th:attr="aria-current=${g == game} ? 'page'" th:data-game="${g.code()}">
+			<span class="game-switch__dot" aria-hidden="true"></span><span th:text="${g.title()}">CS2</span>
+		</a>
+	</nav>
+
+	<!-- Фильтр витрины: у CS2 — типы оружия, у Dota 2 — редкости -->
+	<select th:fragment="categories" id="fCategory" aria-label="Категория">
+		<th:block th:if="${game != null and game.name() == 'DOTA2'}">
+			<option value="">Любая редкость</option>
+			<option value="Arcana">Арканы</option>
+			<option value="Immortal">Бессмертные</option>
+			<option value="Legendary">Легендарные</option>
+			<option value="Mythical">Мифические</option>
+			<option value="Rare">Редкие</option>
+			<option value="Uncommon">Необычные</option>
+			<option value="Common">Обычные</option>
+		</th:block>
+		<th:block th:unless="${game != null and game.name() == 'DOTA2'}">
+			<option value="">Все типы</option>
+			<option value="Pistols">Пистолеты</option>
+			<option value="Rifles">Винтовки</option>
+			<option value="SMGs">ПП</option>
+			<option value="Heavy">Тяжёлое</option>
+			<option value="Knives">Ножи</option>
+			<option value="Gloves">Перчатки</option>
+		</th:block>
+	</select>
 
 	<div th:fragment="ticker" class="ticker">
 		<div class="feed" id="feed">

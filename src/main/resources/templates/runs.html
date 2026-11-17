@@ -50,6 +50,7 @@
 					<tr th:each="run : ${runs}">
 						<td th:text="${run.id()}">1</td>
 						<td>
+							<span class="game-tag" th:data-game="${run.game()}" th:text="${run.gameTitle()}">CS2</span>
 							<span th:text="${run.modeTitle()}">Рогалик</span>
 							<small th:if="${run.difficultyTitle()}" th:text="${run.difficultyTitle()}">Хардкор</small>
 							<small th:if="${run.steamName()}" th:text="${run.steamName()}">профиль</small>

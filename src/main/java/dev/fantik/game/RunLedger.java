@@ -20,7 +20,9 @@ import dev.fantik.game.repo.InventoryItemRepository;
 import dev.fantik.game.repo.UpgradeRecordRepository;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
+import dev.fantik.market.Markets;
 import dev.fantik.market.PriceService;
+import dev.fantik.market.SteamGame;
 import dev.fantik.progress.AchievementService;
 import org.springframework.stereotype.Component;
 
@@ -41,17 +43,17 @@ class RunLedger {
 	private final GameRunRepository runs;
 	private final InventoryItemRepository items;
 	private final UpgradeRecordRepository upgrades;
-	private final MarketService market;
+	private final Markets markets;
 	private final CrashEngine crash;
 	private final AchievementService achievements;
 	private final FantikProperties.Game rules;
 
 	RunLedger(GameRunRepository runs, InventoryItemRepository items, UpgradeRecordRepository upgrades,
-			MarketService market, CrashEngine crash, AchievementService achievements, FantikProperties properties) {
+			Markets markets, CrashEngine crash, AchievementService achievements, FantikProperties properties) {
 		this.runs = runs;
 		this.items = items;
 		this.upgrades = upgrades;
-		this.market = market;
+		this.markets = markets;
 		this.crash = crash;
 		this.achievements = achievements;
 		this.rules = properties.game();
@@ -88,8 +90,17 @@ class RunLedger {
 		});
 	}
 
-	void requireMarket() {
-		if (!market.isReady()) {
+	/** Рынок игры, предметами которой идёт забег. */
+	MarketService market(GameRun run) {
+		return markets.of(run.getSteamGame());
+	}
+
+	MarketService market(SteamGame game) {
+		return markets.of(game);
+	}
+
+	void requireMarket(SteamGame game) {
+		if (!markets.of(game).isReady()) {
 			throw new GameException("MARKET_NOT_READY",
 					"Цены ещё загружаются — подожди несколько секунд и попробуй снова");
 		}
@@ -111,13 +122,13 @@ class RunLedger {
 	}
 
 	/** Живая цена предмета; если рынок его больше не знает — цена, по которой он был получен. */
-	PriceService.Quote quoteOf(InventoryItem item) {
-		return market.quote(item.getMarketHashName())
+	PriceService.Quote quoteOf(GameRun run, InventoryItem item) {
+		return market(run).quote(item.getMarketHashName())
 				.orElseGet(() -> new PriceService.Quote(item.getAcquiredPrice(), null));
 	}
 
-	BigDecimal valueOf(List<InventoryItem> owned) {
-		return owned.stream().map(item -> quoteOf(item).price()).reduce(BigDecimal.ZERO, BigDecimal::add);
+	BigDecimal valueOf(GameRun run, List<InventoryItem> owned) {
+		return owned.stream().map(item -> quoteOf(run, item).price()).reduce(BigDecimal.ZERO, BigDecimal::add);
 	}
 
 	/** Проверяет и оценивает ставку из предметов и части баланса. Ничего не списывает. */
@@ -132,7 +143,7 @@ class RunLedger {
 		if (fromBalance.signum() < 0 || fromBalance.compareTo(run.getBalance()) > 0) {
 			throw new GameException("NOT_ENOUGH_BALANCE", "На балансе нет такой суммы");
 		}
-		BigDecimal total = fromBalance.add(valueOf(stakeItems));
+		BigDecimal total = fromBalance.add(valueOf(run, stakeItems));
 		if (total.compareTo(CENT) < 0) {
 			throw new GameException("EMPTY_STAKE", "Сначала выбери, что ставишь");
 		}
@@ -191,8 +202,9 @@ class RunLedger {
 		if (run.isActive() && achievements.onInventory(run, owned)) {
 			owned = items.findByRunId(run.getId()); // за нож или перчатки пришла награда
 		}
+		MarketService market = market(run);
 		List<ItemView> inventory = owned.stream()
-				.map(this::toItemView)
+				.map(item -> toItemView(market, item))
 				.sorted(Comparator.comparing(ItemView::price).reversed().thenComparing(ItemView::id))
 				.toList();
 		BigDecimal inventoryValue = inventory.stream().map(ItemView::price).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -232,13 +244,19 @@ class RunLedger {
 				run.getStatus().name(), run.getStatus().title(), run.isActive(), run.getGoal(), run.getStartWorth(),
 				run.getBalance(), inventoryValue, inPlay, netWorth, run.getPeakWorth(), run.getHouseEdge(),
 				run.getUpgrades(), run.getWins(), run.getSteamName(), run.getStartedAt().toEpochMilli(),
-				run.getFinishedAt() == null ? null : run.getFinishedAt().toEpochMilli());
+				run.getFinishedAt() == null ? null : run.getFinishedAt().toEpochMilli(), run.getSteamGame().code(),
+				run.getSteamGame().title());
 	}
 
-	private ItemView toItemView(InventoryItem item) {
+	private static ItemView toItemView(MarketService market, InventoryItem item) {
 		SkinName parsed = SkinName.parse(item.getMarketHashName());
-		PriceService.Quote quote = quoteOf(item);
-		return new ItemView(item.getId(), item.getMarketHashName(), parsed.title(), parsed.subtitle(), parsed.wear(),
+		PriceService.Quote quote = market.quote(item.getMarketHashName())
+				.orElseGet(() -> new PriceService.Quote(item.getAcquiredPrice(), null));
+		// У косметики Dota 2 нет второй части имени — вместо неё карточка показывает редкость
+		String subtitle = parsed.subtitle().isEmpty()
+				? market.find(item.getMarketHashName()).map(found -> found.meta().rarity()).orElse("")
+				: parsed.subtitle();
+		return new ItemView(item.getId(), item.getMarketHashName(), parsed.title(), subtitle, parsed.wear(),
 				parsed.stattrak(), parsed.souvenir(), item.getImageUrl(), item.getRarityColor(), quote.price(),
 				quote.previous(), item.getAcquiredPrice(), item.getOrigin().name());
 	}

@@ -71,7 +71,7 @@
 
 				<button class="btn btn--spin" type="button" id="spinBtn" disabled>Апгрейд</button>
 				<p class="spin-hint" id="spinHint">Выбери ставку слева и цель справа</p>
-				<p class="shop-link">Нужен конкретный скин? <a th:href="@{/shop}">Купи его в магазине →</a></p>
+				<p class="shop-link">Нужен конкретный предмет? <a th:href="@{/shop}">Купи его в магазине →</a></p>
 				<label class="fast"><input type="checkbox" id="fastSpin"> Быстрая прокрутка</label>
 			</section>
 
@@ -82,19 +82,12 @@
 					<span class="panel__sum" id="targetsTotal"></span>
 				</header>
 				<div class="filters">
-					<input type="search" id="fSearch" placeholder="Поиск: AK-47, Doppler, Karambit…" autocomplete="off">
+					<input type="search" id="fSearch" autocomplete="off"
+						th:placeholder="${game.name() == 'DOTA2'} ? 'Поиск: Arcana, Dragonclaw, Baby Roshan…' : 'Поиск: AK-47, Doppler, Karambit…'">
 					<div class="filters__row">
 						<input type="number" id="fMin" min="0" step="0.01" placeholder="Цена от" inputmode="decimal">
 						<input type="number" id="fMax" min="0" step="0.01" placeholder="Цена до" inputmode="decimal">
-						<select id="fCategory" aria-label="Категория">
-							<option value="">Все типы</option>
-							<option value="Pistols">Пистолеты</option>
-							<option value="Rifles">Винтовки</option>
-							<option value="SMGs">ПП</option>
-							<option value="Heavy">Тяжёлое</option>
-							<option value="Knives">Ножи</option>
-							<option value="Gloves">Перчатки</option>
-						</select>
+						<select th:replace="~{fragments/layout :: categories}"></select>
 					</div>
 					<div class="filters__row filters__row--toggles">
 						<label class="check"><input type="checkbox" id="fReachable" checked> Только доступные для

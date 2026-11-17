@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import dev.fantik.game.SkinName;
 import dev.fantik.market.MarketItem;
 
-/** Скин с витрины — возможная цель апгрейда. */
+/** Предмет с витрины — возможная цель апгрейда или покупка в магазине. */
 public record TargetView(
 		String name,
 		String title,
@@ -21,7 +21,10 @@ public record TargetView(
 
 	public static TargetView of(MarketItem item) {
 		SkinName parsed = SkinName.parse(item.name());
-		return new TargetView(item.name(), parsed.title(), parsed.subtitle(), parsed.wear(), parsed.stattrak(),
+		// У косметики Dota 2 второй части имени нет — вместо неё карточка показывает редкость
+		String subtitle = parsed.subtitle().isEmpty() && item.meta().rarity() != null ? item.meta().rarity()
+				: parsed.subtitle();
+		return new TargetView(item.name(), parsed.title(), subtitle, parsed.wear(), parsed.stattrak(),
 				parsed.souvenir(), item.meta().image(), item.meta().rarityColor(), item.meta().category(),
 				item.price(), item.previousPrice());
 	}

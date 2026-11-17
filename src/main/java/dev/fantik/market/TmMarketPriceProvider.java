@@ -8,39 +8,43 @@ import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import dev.fantik.config.FantikProperties;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Публичный прайс-лист market.csgo.com (без ключа), обновляется примерно раз в минуту. */
-@Component
-public class MarketCsgoPriceProvider implements PriceProvider {
+/**
+ * Публичный прайс-лист площадок одной сети: market.csgo.com для CS2 и market.dota2.net для Dota 2
+ * (формат один и тот же, ключ не нужен). Обновляется примерно раз в минуту.
+ */
+public class TmMarketPriceProvider implements PriceProvider {
 
 	private final HttpFetcher http;
 	private final JsonMapper json;
+	private final String id;
+	private final String title;
 	private final URI url;
 
-	public MarketCsgoPriceProvider(HttpFetcher http, JsonMapper json, FantikProperties properties) {
+	public TmMarketPriceProvider(HttpFetcher http, JsonMapper json, String id, String title, String url) {
 		this.http = http;
 		this.json = json;
-		this.url = URI.create(properties.market().marketCsgoUrl());
+		this.id = id;
+		this.title = title;
+		this.url = URI.create(url);
 	}
 
 	@Override
 	public String id() {
-		return "marketcsgo";
+		return id;
 	}
 
 	@Override
 	public String title() {
-		return "market.csgo.com";
+		return title;
 	}
 
 	@Override
 	public Map<String, BigDecimal> fetchPrices() {
 		Payload payload = http.get(url, "gzip", body -> json.readValue(body, Payload.class));
 		if (payload == null || !Boolean.TRUE.equals(payload.success()) || payload.items() == null) {
-			throw new IllegalStateException("market.csgo.com returned an empty price list");
+			throw new IllegalStateException(title + " returned an empty price list");
 		}
 		Map<String, BigDecimal> prices = new HashMap<>(payload.items().size() * 2);
 		for (Item item : payload.items()) {

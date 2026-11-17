@@ -3,6 +3,7 @@ package dev.fantik.game.model;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+import dev.fantik.market.SteamGame;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -29,6 +30,13 @@ public class GameRun {
 
 	@Column(name = "player_id", nullable = false, length = 36)
 	private String playerId;
+
+	/**
+	 * Код {@link SteamGame}: предметами какой игры идёт забег. Пусто у забегов, начатых до появления
+	 * Dota 2, — это CS2.
+	 */
+	@Column(name = "steam_game", length = 8)
+	private String steamGame;
 
 	/** Имя {@link GameMode}. Строкой — см. комментарий к классу. */
 	@Column(name = "game_mode", nullable = false, length = 16)
@@ -94,7 +102,13 @@ public class GameRun {
 
 	public GameRun(String playerId, GameMode mode, String difficulty, BigDecimal goal, BigDecimal startWorth,
 			BigDecimal balance, BigDecimal houseEdge) {
+		this(playerId, SteamGame.CS2, mode, difficulty, goal, startWorth, balance, houseEdge);
+	}
+
+	public GameRun(String playerId, SteamGame game, GameMode mode, String difficulty, BigDecimal goal,
+			BigDecimal startWorth, BigDecimal balance, BigDecimal houseEdge) {
 		this.playerId = playerId;
+		this.steamGame = game.code();
 		this.mode = mode.name();
 		this.difficulty = difficulty;
 		this.status = RunStatus.ACTIVE.name();
@@ -164,6 +178,11 @@ public class GameRun {
 
 	public Long getId() {
 		return id;
+	}
+
+	/** Игра забега; у забегов, начатых до появления Dota 2, — CS2. */
+	public SteamGame getSteamGame() {
+		return SteamGame.fromCode(steamGame);
 	}
 
 	public String getPlayerId() {

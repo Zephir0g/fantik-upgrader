@@ -365,7 +365,7 @@
 			min = min == null ? range.min : Math.max(min, range.min);
 			max = max == null ? range.max : Math.min(max, range.max);
 		}
-		const params = new URLSearchParams({ sort: f.sort, page, size: PAGE_SIZE });
+		const params = new URLSearchParams({ game: Fantik.game, sort: f.sort, page, size: PAGE_SIZE });
 		if (f.q) {
 			params.set('q', f.q);
 		}
@@ -629,7 +629,7 @@
 			const state = await api('/api/game/state');
 			if (S.target) {
 				try {
-					S.target = await api(`/api/market/item?name=${encodeURIComponent(S.target.name)}`);
+					S.target = await api(`/api/market/item?game=${Fantik.game}&name=${encodeURIComponent(S.target.name)}`);
 				}
 				catch (e) {
 					S.target = null;

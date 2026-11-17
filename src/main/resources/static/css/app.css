@@ -112,6 +112,7 @@ select {
 .brand__tag {
 	font-size: 11px;
 	color: var(--muted);
+	white-space: nowrap;
 }
 
 .topbar__nav {
@@ -2835,5 +2836,98 @@ input[type="password"] {
 
 	.account__card {
 		padding: 20px;
+	}
+}
+
+/* =====================================================================
+   v5: две игры — переключатель CS2 / Dota 2 и красная тема для Dota 2
+   ===================================================================== */
+
+html[data-game="dota2"] {
+	--pink: #ff4b3a;
+	--pink-soft: #ff8a6e;
+	--gold: #ffb547;
+}
+
+html[data-game="dota2"] body {
+	background:
+		radial-gradient(900px 500px at 85% -10%, rgba(255, 75, 58, .16), transparent 60%),
+		radial-gradient(700px 480px at -5% 20%, rgba(255, 181, 71, .07), transparent 60%),
+		var(--bg);
+}
+
+.game-switch {
+	display: inline-flex;
+	gap: 4px;
+	padding: 4px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--panel);
+	width: fit-content;
+	margin-bottom: 18px;
+}
+
+.game-switch a {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 16px;
+	border-radius: 999px;
+	color: var(--muted);
+	font-weight: 800;
+	font-size: 14px;
+	text-decoration: none;
+	transition: background .12s ease, color .12s ease;
+}
+
+.game-switch a:hover {
+	color: var(--text);
+}
+
+.game-switch a.is-active {
+	background: var(--panel-2);
+	color: var(--text);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.game-switch__dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: #ff86b5;
+}
+
+.game-switch a[data-game="dota2"] .game-switch__dot {
+	background: #ff4b3a;
+}
+
+.game-switch a.is-active .game-switch__dot {
+	box-shadow: 0 0 10px currentColor;
+}
+
+.norun .game-switch {
+	margin: 4px 0 0;
+}
+
+.game-tag {
+	display: inline-block;
+	margin-right: 6px;
+	padding: 1px 8px;
+	border-radius: 999px;
+	font-size: 11.5px;
+	font-weight: 800;
+	background: rgba(255, 134, 181, .14);
+	color: #ff86b5;
+}
+
+.game-tag[data-game="dota2"] {
+	background: rgba(255, 75, 58, .14);
+	color: #ff8a6e;
+}
+
+@media (max-width: 720px) {
+	.game-switch a {
+		padding: 7px 13px;
+		font-size: 13px;
 	}
 }

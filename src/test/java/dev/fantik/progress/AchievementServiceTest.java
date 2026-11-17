@@ -17,6 +17,9 @@ import dev.fantik.game.model.GameRun;
 import dev.fantik.game.model.RunStatus;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
+import dev.fantik.market.Markets;
+import dev.fantik.market.SteamGame;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,7 +36,15 @@ class AchievementServiceTest {
 	private GameService game;
 
 	@Autowired
+	private Markets markets;
+
+	/** Рынок CS2: на нём идут забеги, начатые без выбора игры. */
 	private MarketService market;
+
+	@BeforeEach
+	void cs2Market() {
+		market = markets.of(SteamGame.CS2);
+	}
 
 	@Autowired
 	private AchievementService achievements;

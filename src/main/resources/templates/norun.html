@@ -12,6 +12,7 @@
 			<p class="hero__kicker" th:text="${sectionTitle}">Креш</p>
 			<h1>Сначала начни забег</h1>
 			<p class="norun__lead" th:text="${sectionLead}">Описание раздела</p>
+			<nav th:replace="~{fragments/layout :: gameSwitch('/' + ${section})}"></nav>
 
 			<div class="lastrun" th:if="${lastRun}">
 				<span class="status" th:classappend="'status--' + ${lastRun.status().toLowerCase()}"
@@ -23,12 +24,14 @@
 				<a th:href="@{/runs}">Все забеги</a>
 			</div>
 
-			<p class="norun__hint">Быстрый старт — рогалик со случайным набором скинов:</p>
+			<p class="norun__hint" th:text="'Быстрый старт — рогалик со случайным набором ' + ${game.itemsTitle()} + ':'">
+				Быстрый старт — рогалик со случайным набором скинов CS2:</p>
 			<div class="quickstart">
 				<form th:each="d : ${difficulties}" method="post" th:action="@{/start/roguelike}" class="quickstart__form">
 					<input type="hidden" name="difficulty" th:value="${d.id()}">
 					<input type="hidden" name="goal" th:value="${quickGoals.get(d.id())}">
 					<input type="hidden" name="next" th:value="'/' + ${section}">
+					<input type="hidden" name="game" th:value="${game.code()}">
 					<button class="quickstart__btn" type="submit">
 						<span class="quickstart__title" th:text="${d.title()}">Турист</span>
 						<span class="quickstart__money"

@@ -17,10 +17,13 @@ import dev.fantik.game.dto.ItemView;
 import dev.fantik.game.dto.UpgradeRequest;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
+import dev.fantik.market.Markets;
+import dev.fantik.market.SteamGame;
 import dev.fantik.progress.AchievementService;
 import dev.fantik.progress.ProgressViews;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -64,7 +67,15 @@ class PostgresCompatibilityTest {
 	private CrashService crash;
 
 	@Autowired
+	private Markets markets;
+
+	/** Рынок CS2: на нём идут забеги, начатые без выбора игры. */
 	private MarketService market;
+
+	@BeforeEach
+	void cs2Market() {
+		market = markets.of(SteamGame.CS2);
+	}
 
 	@Autowired
 	private AchievementService achievements;
@@ -125,5 +136,13 @@ class PostgresCompatibilityTest {
 		assertThat(game.history(player)).hasSize(1);
 		assertThat(achievements.catalog(player)).anyMatch(ProgressViews.Entry::unlocked);
 		assertThat(achievements.profileView(player).xp()).isPositive();
+
+		// Тот же игрок переходит на Dota 2: колонка игры и запрос «играл ли в другую игру»
+		game.startRoguelike(player, SteamGame.DOTA2, "tourist", new BigDecimal("10000"));
+		assertThat(stateOf(player).run().game()).isEqualTo("dota2");
+		assertThat(game.lastGame(player)).isEqualTo(SteamGame.DOTA2);
+		assertThat(achievements.catalog(player)).filteredOn(entry -> entry.code().equals("BOTH_GAMES"))
+				.singleElement().satisfies(entry -> assertThat(entry.unlocked()).isTrue());
+		assertThat(game.history(player)).hasSize(2);
 	}
 }

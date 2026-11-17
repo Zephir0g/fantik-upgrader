@@ -6,6 +6,9 @@
 window.Fantik = (() => {
 	'use strict';
 
+	/** Игра страницы (cs2 / dota2) — её рынок, витрину и ленту цен запрашивает JS. Ставит шаблон. */
+	const game = document.documentElement.dataset.game || 'cs2';
+
 	const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 	const money = value => usd.format(Number(value) || 0);
 
@@ -85,7 +88,7 @@ window.Fantik = (() => {
 	// ---------- SSE ----------
 
 	function connect() {
-		const source = new EventSource('/api/prices/stream');
+		const source = new EventSource(`/api/prices/stream?game=${game}`);
 		source.addEventListener('hello', event => {
 			feed = JSON.parse(event.data).feed;
 			renderFeed();
@@ -102,7 +105,7 @@ window.Fantik = (() => {
 
 	async function loadTicker() {
 		try {
-			const response = await fetch('/api/market/ticker');
+			const response = await fetch(`/api/market/ticker?game=${game}`);
 			const data = await response.json();
 			feed = feed || data.feed;
 			renderFeed();
@@ -311,5 +314,5 @@ window.Fantik = (() => {
 		modal.hidden = false;
 	}
 
-	return { money, escapeHtml, image, api, toast, cardHtml, renderHud, showEnd, renderProgress };
+	return { game, money, escapeHtml, image, api, toast, cardHtml, renderHud, showEnd, renderProgress };
 })();
