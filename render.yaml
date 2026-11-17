@@ -6,4 +6,10 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /healthz
-    autoDeploy: true
+    # Новый коммит в main — новая версия сайта
+    autoDeployTrigger: commit
+    # Правка одной документации не пересобирает сайт: на бесплатном тарифе
+    # каждый перезапуск обнуляет забеги игроков
+    buildFilter:
+      ignoredPaths:
+        - "**/*.md"
