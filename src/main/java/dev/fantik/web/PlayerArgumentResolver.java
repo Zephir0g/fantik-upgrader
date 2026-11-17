@@ -24,6 +24,7 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 public class PlayerArgumentResolver implements HandlerMethodArgumentResolver {
 
 	static final String COOKIE_NAME = "FANTIK_PLAYER";
+	private static final String ISSUED_ATTRIBUTE = PlayerArgumentResolver.class.getName() + ".issued";
 
 	@Override
 	public boolean supportsParameter(MethodParameter parameter) {
@@ -40,7 +41,16 @@ public class PlayerArgumentResolver implements HandlerMethodArgumentResolver {
 		if (known != null) {
 			return known;
 		}
+		// В одном запросе игрок может понадобиться дважды (атрибут модели и сам обработчик):
+		// новичку нельзя выдать два разных идентификатора
+		Object issued = request == null ? null : request.getAttribute(ISSUED_ATTRIBUTE);
+		if (issued instanceof String id) {
+			return id;
+		}
 		String created = UUID.randomUUID().toString();
+		if (request != null) {
+			request.setAttribute(ISSUED_ATTRIBUTE, created);
+		}
 		if (response != null) {
 			response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE_NAME, created)
 					.path("/")

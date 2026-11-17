@@ -28,6 +28,9 @@ import org.springframework.context.annotation.Primary;
  * "Креш" на настоящем Spring-контексте, но с подкрученной ракетой: тест сам задаёт точку падения
  * и двигает часы, поэтому каждый исход воспроизводим. Множитель растёт как e^(0.07 * t):
  * ровно 2.00 через 9 903 мс.
+ *
+ * <p>Достижения работают и здесь: за первый вывод и т. п. в инвентарь падает награда. Поэтому капитал
+ * сравнивается без наград ({@link #worthWithoutRewards}), а награды проверяет {@code AchievementServiceTest}.
  */
 @SpringBootTest(properties = {
 		"fantik.market.auto-refresh=false",
@@ -71,7 +74,7 @@ class CrashServiceTest {
 		}
 
 		@Override
-		public BigDecimal next(BigDecimal houseEdge) {
+		public BigDecimal crashPoint(BigDecimal houseEdge, String serverSeed, String clientSeed, long nonce) {
 			return next;
 		}
 	}
@@ -104,17 +107,28 @@ class CrashServiceTest {
 	@Autowired
 	private RiggedCrashPoints rocket;
 
-	/** Новый игрок с забегом "Завсегдатай", у которого все $100 лежат на балансе. */
+	/** Новый игрок с забегом "Завсегдатай", у которого все $100 стартового набора лежат на балансе. */
 	private String playerWithHundredOnBalance() {
 		String player = UUID.randomUUID().toString();
 		game.startRoguelike(player, "regular", GOAL);
-		game.sell(player, game.state(player).orElseThrow().inventory().stream().map(ItemView::id).toList());
+		game.sell(player, game.state(player).orElseThrow().inventory().stream()
+				.filter(item -> "STARTER".equals(item.origin()))
+				.map(ItemView::id).toList());
 		return player;
 	}
 
 	private static CrashStartRequest fromBalance(String amount, String autoCashout) {
 		return new CrashStartRequest(List.of(), new BigDecimal(amount),
-				autoCashout == null ? null : new BigDecimal(autoCashout));
+				autoCashout == null ? null : new BigDecimal(autoCashout), "test-seed");
+	}
+
+	private static BigDecimal rewards(GameStateView state) {
+		return state.inventory().stream().filter(item -> "REWARD".equals(item.origin()))
+				.map(ItemView::price).reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	private static BigDecimal worthWithoutRewards(GameStateView state) {
+		return state.run().netWorth().subtract(rewards(state));
 	}
 
 	private static String codeOf(Throwable error) {
@@ -126,18 +140,39 @@ class CrashServiceTest {
 		String player = playerWithHundredOnBalance();
 		rocket.nextRocketCrashesAt("5.00");
 
-		GameStateView flying = crash.start(player, fromBalance("40", null)).game();
+		CrashStateView view = crash.start(player, fromBalance("40", null));
+		GameStateView flying = view.game();
 
 		assertThat(flying.run().balance()).isEqualByComparingTo("60");
 		assertThat(flying.run().inPlay()).isEqualByComparingTo("40");
-		assertThat(flying.run().netWorth()).isEqualByComparingTo("100");
+		assertThat(worthWithoutRewards(flying)).isEqualByComparingTo("100");
 		assertThat(flying.crash().status()).isEqualTo("FLYING");
-		// Точку падения до конца раунда знает только сервер
+		// Точку падения и сид сервера до конца раунда знает только сервер; хэш виден сразу
 		assertThat(flying.crash().crashPoint()).isNull();
+		assertThat(flying.crash().fairness().serverSeed()).isNull();
+		assertThat(flying.crash().fairness().serverSeedHash()).hasSize(64);
+		assertThat(flying.crash().fairness().clientSeed()).isEqualTo("test-seed");
+		assertThat(flying.crash().fairness().nonce()).isEqualTo(1L);
+		// Для следующего раунда уже объявлен новый хэш
+		assertThat(view.nextSeedHash()).hasSize(64).isNotEqualTo(flying.crash().fairness().serverSeedHash());
 	}
 
 	@Test
-	void cashingOutInTimePaysStakeTimesTheMultiplier() {
+	void hashAnnouncedBeforeTheBetIsTheOneTheRoundUses() {
+		String player = playerWithHundredOnBalance();
+		String announced = crash.state(player).orElseThrow().nextSeedHash();
+		rocket.nextRocketCrashesAt("1.50");
+
+		crash.start(player, fromBalance("10", null));
+		clock.advance(UNTIL_DOUBLE);
+		CrashView finished = crash.tick(player).orElseThrow();
+
+		assertThat(finished.fairness().serverSeedHash()).isEqualTo(announced);
+		assertThat(ProvablyFair.sha256Hex(finished.fairness().serverSeed())).isEqualTo(announced);
+	}
+
+	@Test
+	void cashingOutInTimeBuysASkinWorthStakeTimesTheMultiplier() {
 		String player = playerWithHundredOnBalance();
 		rocket.nextRocketCrashesAt("5.00");
 		crash.start(player, fromBalance("40", null));
@@ -150,9 +185,16 @@ class CrashServiceTest {
 		assertThat(round.cashoutMultiplier()).isEqualByComparingTo("2.00");
 		assertThat(round.payout()).isEqualByComparingTo("80");
 		assertThat(round.crashPoint()).isEqualByComparingTo("5.00");
-		assertThat(after.game().run().balance()).isEqualByComparingTo("140");
+		// Выигрыш — это скин не дороже выигрыша, а сдача — на баланс
+		CrashView.Prize prize = round.prize();
+		assertThat(prize).isNotNull();
+		assertThat(prize.price()).isLessThanOrEqualTo(new BigDecimal("80"));
+		assertThat(prize.price().add(prize.change())).isEqualByComparingTo("80");
+		assertThat(after.game().inventory())
+				.anyMatch(item -> item.id().equals(prize.itemId()) && "CRASH".equals(item.origin()));
+		assertThat(after.game().run().balance()).isEqualByComparingTo(new BigDecimal("60").add(prize.change()));
 		assertThat(after.game().run().inPlay()).isEqualByComparingTo("0");
-		assertThat(after.game().run().netWorth()).isEqualByComparingTo("140");
+		assertThat(worthWithoutRewards(after.game())).isEqualByComparingTo("140");
 		assertThat(after.recent()).hasSize(1);
 	}
 
@@ -168,8 +210,9 @@ class CrashServiceTest {
 		assertThat(after.game().crash().status()).isEqualTo("CRASHED");
 		assertThat(after.game().crash().crashPoint()).isEqualByComparingTo("1.50");
 		assertThat(after.game().crash().payout()).isEqualByComparingTo("0");
+		assertThat(after.game().crash().prize()).isNull();
 		assertThat(after.game().run().balance()).isEqualByComparingTo("60");
-		assertThat(after.game().run().netWorth()).isEqualByComparingTo("60");
+		assertThat(worthWithoutRewards(after.game())).isEqualByComparingTo("60");
 	}
 
 	@Test
@@ -184,7 +227,8 @@ class CrashServiceTest {
 
 		assertThat(later.crash().status()).isEqualTo("CASHED");
 		assertThat(later.crash().cashoutMultiplier()).isEqualByComparingTo("2.00");
-		assertThat(later.run().balance()).isEqualByComparingTo("140");
+		assertThat(later.crash().prize()).isNotNull();
+		assertThat(worthWithoutRewards(later)).isEqualByComparingTo("140");
 	}
 
 	@Test
@@ -215,16 +259,23 @@ class CrashServiceTest {
 	@Test
 	void goingAllInDoesNotEndTheRunUntilTheRocketLands() {
 		String player = playerWithHundredOnBalance();
+		GameStateView before = game.state(player).orElseThrow();
 		rocket.nextRocketCrashesAt("1.20");
 
 		GameStateView flying = crash.start(player, fromBalance("100", null)).game();
 		assertThat(flying.run().active()).isTrue();
-		assertThat(flying.run().netWorth()).isEqualByComparingTo("100");
+		assertThat(worthWithoutRewards(flying)).isEqualByComparingTo("100");
 
 		clock.advance(UNTIL_DOUBLE);
 		GameStateView landed = game.state(player).orElseThrow();
-		assertThat(landed.run().status()).isEqualTo("BUSTED");
-		assertThat(landed.run().netWorth()).isEqualByComparingTo("0");
+		if (rewards(before).signum() == 0) {
+			// без наград за старт (нож в стартовом наборе) после проигрыша не остаётся ничего
+			assertThat(landed.run().status()).isEqualTo("BUSTED");
+			assertThat(landed.run().netWorth()).isEqualByComparingTo("0");
+		}
+		else {
+			assertThat(worthWithoutRewards(landed)).isEqualByComparingTo("0");
+		}
 	}
 
 	@Test
@@ -238,7 +289,7 @@ class CrashServiceTest {
 
 		assertThat(after.crash().status()).isEqualTo("CASHED");
 		assertThat(after.crash().cashoutMultiplier()).isEqualByComparingTo("1000");
-		assertThat(after.run().netWorth()).isEqualByComparingTo("40060");
+		assertThat(worthWithoutRewards(after)).isEqualByComparingTo("40060");
 		assertThat(after.run().status()).isEqualTo("WON");
 	}
 
@@ -247,18 +298,21 @@ class CrashServiceTest {
 		String player = UUID.randomUUID().toString();
 		game.startRoguelike(player, "regular", GOAL);
 		GameStateView before = game.state(player).orElseThrow();
-		ItemView skin = before.inventory().get(0);
+		ItemView skin = before.inventory().stream().filter(item -> "STARTER".equals(item.origin()))
+				.findFirst().orElseThrow();
 		rocket.nextRocketCrashesAt("5.00");
 
-		crash.start(player, new CrashStartRequest(List.of(skin.id()), null, null));
+		crash.start(player, new CrashStartRequest(List.of(skin.id()), null, null, null));
 		clock.advance(UNTIL_DOUBLE);
 		GameStateView after = crash.cashOut(player).game();
 
 		assertThat(after.inventory()).noneMatch(item -> item.id().equals(skin.id()));
 		assertThat(after.crash().stake()).isEqualByComparingTo(skin.price());
-		// Скин сгорел в ставке, а выигрыш — вдвое больше его цены — пришёл на баланс
-		assertThat(after.run().balance())
-				.isEqualByComparingTo(before.run().balance().add(skin.price().multiply(BigDecimal.valueOf(2))));
+		// Скин сгорел в ставке, а вдвое больший выигрыш вернулся новым скином и сдачей
+		assertThat(worthWithoutRewards(after)).isEqualByComparingTo(
+				worthWithoutRewards(before).add(skin.price()));
+		// Сид игрока не передан — сервер придумал свой
+		assertThat(after.crash().fairness().clientSeed()).isNotBlank();
 	}
 
 	@Test
@@ -292,7 +346,7 @@ class CrashServiceTest {
 
 		GameStateView after = game.state(player).orElseThrow();
 		assertThat(after.run().status()).isEqualTo("ABANDONED");
-		assertThat(after.run().netWorth()).isEqualByComparingTo("60");
+		assertThat(worthWithoutRewards(after)).isEqualByComparingTo("60");
 		assertThat(after.crash().status()).isEqualTo("CRASHED");
 	}
 }

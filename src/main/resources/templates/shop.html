@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Магазин')}"></head>
+
+<body class="page-shop">
+	<header th:replace="~{fragments/layout :: topbar('shop')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="play">
+
+		<section th:replace="~{fragments/layout :: hud}"></section>
+
+		<div class="board board--shop">
+
+			<!-- Свой инвентарь: продажа на баланс -->
+			<section class="panel panel--inventory">
+				<header class="panel__head">
+					<h2>Инвентарь <span class="count" id="invCount">0</span></h2>
+					<span class="panel__sum" id="invValue">$0.00</span>
+				</header>
+				<div class="panel__tools">
+					<button class="chip" type="button" id="selectAll">Выбрать всё</button>
+					<button class="chip" type="button" id="selectNone">Снять выбор</button>
+					<button class="chip chip--gold" type="button" id="sellBtn" disabled>Продать выбранное</button>
+				</div>
+				<p class="panel__hint">Продажа и покупка идут по рыночной цене без комиссии: капитал не меняется,
+					меняется только то, чем ты владеешь.</p>
+				<div class="grid" id="inventory"></div>
+			</section>
+
+			<!-- Витрина -->
+			<section class="panel panel--market">
+				<header class="panel__head">
+					<h2>Витрина</h2>
+					<span class="panel__sum" id="marketTotal"></span>
+				</header>
+				<div class="shop-balance">
+					<span>На балансе</span>
+					<b id="shopBalance">$0.00</b>
+				</div>
+				<div class="filters">
+					<input type="search" id="fSearch" placeholder="Поиск: AK-47, Doppler, Karambit…" autocomplete="off">
+					<div class="filters__row">
+						<input type="number" id="fMin" min="0" step="0.01" placeholder="Цена от" inputmode="decimal">
+						<input type="number" id="fMax" min="0" step="0.01" placeholder="Цена до" inputmode="decimal">
+						<select id="fCategory" aria-label="Категория">
+							<option value="">Все типы</option>
+							<option value="Pistols">Пистолеты</option>
+							<option value="Rifles">Винтовки</option>
+							<option value="SMGs">ПП</option>
+							<option value="Heavy">Тяжёлое</option>
+							<option value="Knives">Ножи</option>
+							<option value="Gloves">Перчатки</option>
+						</select>
+					</div>
+					<div class="filters__row filters__row--toggles">
+						<label class="check"><input type="checkbox" id="fAffordable" checked> Только по карману</label>
+						<button class="chip" type="button" id="fSort">Сначала дорогие</button>
+					</div>
+				</div>
+				<div class="grid grid--shop" id="market"></div>
+				<button class="btn btn--ghost btn--block" type="button" id="moreBtn" hidden>Показать ещё</button>
+			</section>
+
+		</div>
+
+	</main>
+
+	<div th:replace="~{fragments/layout :: overlays}"></div>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+	<script th:src="@{/js/shop.js}"></script>
+</body>
+
+</html>

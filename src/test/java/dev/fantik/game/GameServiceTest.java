@@ -58,6 +58,23 @@ class GameServiceTest {
 		return market.search(null, minPrice, null, null, false, 0, 1).items().get(0);
 	}
 
+	/**
+	 * За достижения (первый апгрейд, нож в наборе и т. п.) в инвентарь падают награды. Они проверяются
+	 * в AchievementServiceTest, а здесь капитал сравнивается без них.
+	 */
+	private static BigDecimal rewards(GameStateView state) {
+		return state.inventory().stream().filter(item -> "REWARD".equals(item.origin()))
+				.map(ItemView::price).reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	private static BigDecimal worthWithoutRewards(GameStateView state) {
+		return state.run().netWorth().subtract(rewards(state));
+	}
+
+	private static ItemView firstStarter(GameStateView state) {
+		return state.inventory().stream().filter(item -> "STARTER".equals(item.origin())).findFirst().orElseThrow();
+	}
+
 	@Test
 	void roguelikeStartsWithExactlyTheBudget() {
 		String player = newPlayer();
@@ -69,8 +86,9 @@ class GameServiceTest {
 		assertThat(state.run().mode()).isEqualTo("ROGUELIKE");
 		assertThat(state.inventory()).isNotEmpty();
 		assertThat(state.run().startWorth()).isEqualByComparingTo("100");
-		assertThat(state.run().netWorth()).isEqualByComparingTo("100");
-		assertThat(state.run().balance().add(state.run().inventoryValue())).isEqualByComparingTo("100");
+		assertThat(worthWithoutRewards(state)).isEqualByComparingTo("100");
+		assertThat(state.run().balance().add(state.run().inventoryValue()).subtract(rewards(state)))
+				.isEqualByComparingTo("100");
 		assertThat(state.run().houseEdge()).isEqualByComparingTo("0.03");
 	}
 
@@ -79,7 +97,7 @@ class GameServiceTest {
 		String player = newPlayer();
 		game.startRoguelike(player, "tourist", GOAL);
 		GameStateView before = stateOf(player);
-		ItemView stake = before.inventory().get(0);
+		ItemView stake = firstStarter(before);
 		MarketItem target = cheapestFrom(stake.price().multiply(BigDecimal.valueOf(2)));
 
 		UpgradeResult result = game.upgrade(player,
@@ -94,7 +112,7 @@ class GameServiceTest {
 		assertThat(after.run().upgrades()).isEqualTo(1);
 		assertThat(after.history()).hasSize(1);
 
-		BigDecimal expectedWorth = before.run().netWorth().subtract(stake.price());
+		BigDecimal expectedWorth = worthWithoutRewards(before).subtract(stake.price());
 		if (result.success()) {
 			expectedWorth = expectedWorth.add(target.price());
 			assertThat(after.inventory())
@@ -105,7 +123,7 @@ class GameServiceTest {
 			assertThat(result.wonItemId()).isNull();
 			assertThat(after.run().wins()).isZero();
 		}
-		assertThat(after.run().netWorth()).isEqualByComparingTo(expectedWorth);
+		assertThat(worthWithoutRewards(after)).isEqualByComparingTo(expectedWorth);
 	}
 
 	@Test
@@ -162,11 +180,12 @@ class GameServiceTest {
 		String player = newPlayer();
 		game.startRoguelike(player, "regular", GOAL);
 		GameStateView before = stateOf(player);
-		List<Long> everything = before.inventory().stream().map(ItemView::id).toList();
+		List<Long> starter = before.inventory().stream().filter(item -> "STARTER".equals(item.origin()))
+				.map(ItemView::id).toList();
 
-		GameStateView after = game.sell(player, everything);
+		GameStateView after = game.sell(player, starter);
 
-		assertThat(after.inventory()).isEmpty();
+		assertThat(after.inventory()).noneMatch(item -> "STARTER".equals(item.origin()));
 		assertThat(after.run().balance()).isEqualByComparingTo("100");
 		assertThat(after.run().netWorth()).isEqualByComparingTo(before.run().netWorth());
 		assertThat(after.run().active()).isTrue();
@@ -251,14 +270,14 @@ class GameServiceTest {
 
 		GameStateView after = bought.state();
 		assertThat(bought.price()).isEqualByComparingTo(skin.price());
-		assertThat(after.inventory()).singleElement().satisfies(item -> {
+		assertThat(after.inventory()).filteredOn(item -> "BOUGHT".equals(item.origin())).singleElement().satisfies(item -> {
 			assertThat(item.id()).isEqualTo(bought.itemId());
 			assertThat(item.name()).isEqualTo(skin.name());
 			assertThat(item.origin()).isEqualTo("BOUGHT");
 		});
 		assertThat(after.run().balance()).isEqualByComparingTo(before.run().balance().subtract(skin.price()));
-		// Покупка — обмен по рыночной цене: капитал не меняется
-		assertThat(after.run().netWorth()).isEqualByComparingTo(before.run().netWorth());
+		// Покупка — обмен по рыночной цене: капитал не меняется (награда за первую покупку — сверху)
+		assertThat(worthWithoutRewards(after)).isEqualByComparingTo(worthWithoutRewards(before));
 	}
 
 	@Test
@@ -310,7 +329,7 @@ class GameServiceTest {
 		String player = newPlayer();
 		game.startRoguelike(player, "tourist", GOAL);
 		GameStateView before = stateOf(player);
-		ItemView priciest = before.inventory().get(0);
+		ItemView priciest = firstStarter(before);
 		BigDecimal ceiling = priciest.price().divide(BigDecimal.valueOf(5), 2, RoundingMode.DOWN);
 
 		SplitResult result = game.split(player, List.of(priciest.id()), 5);
@@ -325,10 +344,12 @@ class GameServiceTest {
 					assertThat(piece.price()).isLessThanOrEqualTo(ceiling);
 					assertThat(piece.name()).isNotEqualTo(priciest.name());
 				});
-		assertThat(after.inventory()).hasSize(before.inventory().size() - 1 + result.newItemIds().size());
+		assertThat(after.inventory().stream().filter(item -> !"REWARD".equals(item.origin())).count())
+				.isEqualTo(before.inventory().stream().filter(item -> !"REWARD".equals(item.origin())).count() - 1
+						+ result.newItemIds().size());
 		// Что не добрали скинами, ушло на баланс — капитал тот же до цента
 		assertThat(after.run().balance()).isEqualByComparingTo(before.run().balance().add(result.toBalance()));
-		assertThat(after.run().netWorth()).isEqualByComparingTo(before.run().netWorth());
+		assertThat(worthWithoutRewards(after)).isEqualByComparingTo(worthWithoutRewards(before));
 		assertThat(after.run().upgrades()).isZero();
 	}
 
@@ -343,7 +364,7 @@ class GameServiceTest {
 
 		assertThat(result.newItemIds()).hasSizeBetween(2, 4);
 		assertThat(result.state().inventory()).noneMatch(item -> two.contains(item.id()));
-		assertThat(result.state().run().netWorth()).isEqualByComparingTo(before.run().netWorth());
+		assertThat(worthWithoutRewards(result.state())).isEqualByComparingTo(worthWithoutRewards(before));
 	}
 
 	@Test

@@ -29,6 +29,7 @@ import dev.fantik.game.repo.UpgradeRecordRepository;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
 import dev.fantik.market.SkinMeta;
+import dev.fantik.progress.AchievementService;
 import dev.fantik.steam.SteamInventoryClient.SteamInventory;
 import dev.fantik.steam.SteamInventoryClient.SteamItem;
 import org.springframework.stereotype.Service;
@@ -54,17 +55,20 @@ public class GameService {
 	private final RunLedger ledger;
 	private final MarketService market;
 	private final SkinKitGenerator kits;
+	private final AchievementService achievements;
 	private final FantikProperties.Game rules;
 	private final FantikProperties.Steam steamConfig;
 	private final SecureRandom random = new SecureRandom();
 
 	public GameService(GameRunRepository runs, UpgradeRecordRepository upgrades, RunLedger ledger,
-			MarketService market, SkinKitGenerator kits, FantikProperties properties) {
+			MarketService market, SkinKitGenerator kits, AchievementService achievements,
+			FantikProperties properties) {
 		this.runs = runs;
 		this.upgrades = upgrades;
 		this.ledger = ledger;
 		this.market = market;
 		this.kits = kits;
+		this.achievements = achievements;
 		this.rules = properties.game();
 		this.steamConfig = properties.steam();
 	}
@@ -147,6 +151,12 @@ public class GameService {
 		return ledger.current(playerId).map(ledger::settle);
 	}
 
+	/** Сводка по текущему (или последнему) забегу для серверных страниц; уведомления не трогает. */
+	@Transactional
+	public Optional<RunView> overview(String playerId) {
+		return ledger.current(playerId).map(run -> ledger.settle(run, false).run());
+	}
+
 	@Transactional(readOnly = true)
 	public List<RunView> history(String playerId) {
 		return runs.findTop50ByPlayerIdOrderByIdDesc(playerId).stream()
@@ -201,6 +211,7 @@ public class GameService {
 		run.recordUpgrade(win);
 		upgrades.save(new UpgradeRecord(run.getId(), stake.total(), stake.label(), target.name(),
 				target.meta().image(), target.meta().rarityColor(), target.price(), chance, roll, win));
+		achievements.onUpgrade(run, chance, win);
 
 		return new UpgradeResult(win, roll, chance, stake.total(), TargetView.of(target), wonItemId,
 				ledger.settle(run));
@@ -238,6 +249,7 @@ public class GameService {
 		ledger.requireRoom(run, 1);
 		run.debit(item.price());
 		Long itemId = ledger.grant(run, item, ItemOrigin.BOUGHT).getId();
+		achievements.onBuy(run);
 		return new BuyResult(itemId, item.price(), ledger.settle(run));
 	}
 
@@ -276,6 +288,7 @@ public class GameService {
 		ledger.remove(sources);
 		List<Long> newIds = ledger.grantAll(pieces).stream().map(InventoryItem::getId).toList();
 		run.credit(change);
+		achievements.onSplit(run, parts);
 		return new SplitResult(newIds, change, ledger.settle(run));
 	}
 

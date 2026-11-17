@@ -25,20 +25,39 @@
 				<span class="brand__tag">апгрейдер на фантики</span>
 			</span>
 		</a>
-		<nav class="topbar__nav">
+		<nav class="topbar__nav" aria-label="Разделы">
 			<a th:href="@{/}" th:classappend="${section == 'home'} ? 'is-active'">Старт</a>
-			<a th:href="@{/play}" th:classappend="${section == 'play'} ? 'is-active'">Апгрейдер</a>
-			<a th:href="@{/crash}" th:classappend="${section == 'crash'} ? 'is-active'">Креш</a>
+			<a th:href="@{/play}" th:classappend="${section == 'play'} ? 'is-active'"><span aria-hidden="true">🎰</span>
+				Апгрейдер</a>
+			<a th:href="@{/crash}" th:classappend="${section == 'crash'} ? 'is-active'"><span aria-hidden="true">🚀</span>
+				Креш</a>
+			<a th:href="@{/shop}" th:classappend="${section == 'shop'} ? 'is-active'"><span aria-hidden="true">🛒</span>
+				Магазин</a>
+			<a th:href="@{/achievements}" th:classappend="${section == 'achievements'} ? 'is-active'"><span
+					aria-hidden="true">🏆</span> Достижения</a>
 			<a th:href="@{/runs}" th:classappend="${section == 'runs'} ? 'is-active'">Забеги</a>
 		</nav>
+		<!-- Уровень игрока; на игровых страницах JS обновляет его после каждого действия -->
+		<a class="level" th:if="${profile}" th:href="@{/achievements}"
+			th:title="'Достижений: ' + ${profile.unlocked()} + ' из ' + ${profile.total()}">
+			<span class="level__badge" id="levelBadge" th:text="${profile.level()}">1</span>
+			<span class="level__info">
+				<span class="level__label">Уровень</span>
+				<span class="level__bar"><i id="levelFill" th:style="'width:' + ${profile.levelPercent()} + '%'"></i></span>
+				<span class="level__xp" id="levelXp"
+					th:text="${profile.levelXp()} + ' / ' + ${profile.levelSize()} + ' XP'">0 / 100 XP</span>
+			</span>
+		</a>
+	</header>
+
+	<div th:fragment="ticker" class="ticker">
 		<div class="feed" id="feed">
 			<span class="feed__dot"></span>
 			<span class="feed__text" id="feedText">Подключаюсь к рынку…</span>
 		</div>
-	</header>
-
-	<div th:fragment="ticker" class="ticker" aria-hidden="true">
-		<div class="ticker__track" id="tickerTrack"></div>
+		<div class="ticker__viewport" aria-hidden="true">
+			<div class="ticker__track" id="tickerTrack"></div>
+		</div>
 	</div>
 
 	<!-- Капитал и прогресс к цели: общая шапка страниц апгрейдера и "Креша", наполняет Fantik.renderHud -->

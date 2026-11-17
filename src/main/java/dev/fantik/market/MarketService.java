@@ -117,6 +117,13 @@ public class MarketService {
 		return Optional.of(all.get(from + random.nextInt(to - from)));
 	}
 
+	/** Самый дорогой скин не дороже заданной цены. */
+	public Optional<MarketItem> priciestAtMost(BigDecimal maxPrice) {
+		List<MarketItem> all = index.sorted();
+		int at = upperBound(all, maxPrice) - 1;
+		return at < 0 ? Optional.empty() : Optional.of(all.get(at));
+	}
+
 	/** Случайные скины для бегущей строки, пока настоящих изменений цен ещё не было. */
 	public List<MarketItem> showcase(int count, BigDecimal minPrice, Random random) {
 		List<MarketItem> all = index.sorted();

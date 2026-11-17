@@ -6,7 +6,7 @@
 (() => {
 	'use strict';
 
-	const { money, escapeHtml: esc, image, api, toast, cardHtml, renderHud, showEnd } = window.Fantik;
+	const { money, escapeHtml: esc, image, api, toast, cardHtml, renderHud, showEnd, renderProgress } = window.Fantik;
 	const $ = id => document.getElementById(id);
 
 	const RING = 2 * Math.PI * 124;            // длина окружности рулетки в единицах viewBox
@@ -278,23 +278,6 @@
 		button.disabled = !!warn || S.spinning;
 	}
 
-	/** Кнопка покупки выбранной цели: активна, когда на балансе хватает на её цену. */
-	function renderBuy() {
-		const button = $('buyBtn');
-		if (!S.target) {
-			button.disabled = true;
-			button.textContent = 'Купить с баланса';
-			button.title = 'Выбери скин справа';
-			return;
-		}
-		const missing = round2(S.target.price - run().balance);
-		button.textContent = `Купить за ${money(S.target.price)}`;
-		button.disabled = missing > 0 || S.spinning || !run().active;
-		button.title = missing > 0
-			? `На балансе не хватает ${money(missing)} — продай что-нибудь из инвентаря`
-			: 'Скин сразу попадёт в инвентарь, без рулетки';
-	}
-
 	function renderMultipliers() {
 		$('mults').innerHTML = MULTIPLIERS
 			.map(m => `<button type="button" class="chip${S.activeMult === m ? ' is-active' : ''}" data-mult="${m}">×${m}</button>`)
@@ -357,6 +340,7 @@
 	function applyState(state, { endDelay = 0 } = {}) {
 		S.state = state;
 		renderHud(state.run);
+		renderProgress(state);
 		renderInventory();
 		renderSelectionTools();
 		renderBalanceRow();
@@ -364,7 +348,6 @@
 		renderTargetSlot();
 		renderWheel();
 		renderHistory();
-		renderBuy();
 		updateTargetBadges();
 		if (!state.run.active) {
 			setTimeout(() => showEnd(state.run), endDelay);
@@ -447,7 +430,6 @@
 		S.outcome = null;
 		renderTargetSlot();
 		renderWheel();
-		renderBuy();
 		updateTargetBadges();
 	}
 
@@ -536,28 +518,6 @@
 		}
 	}
 
-	/** Покупка выбранной цели с баланса по рыночной цене — без рулетки. */
-	async function buyTarget() {
-		if (!S.target || S.spinning) {
-			return;
-		}
-		const target = S.target;
-		try {
-			const result = await api('/api/game/buy', {
-				method: 'POST',
-				body: JSON.stringify({ target: target.name, expectedPrice: target.price }),
-			});
-			S.outcome = null;
-			S.freshItemIds = new Set([result.itemId]);
-			applyState(result.state);
-			toast(`Куплено: ${target.title} | ${target.subtitle} за ${money(result.price)}`, 'good');
-		}
-		catch (e) {
-			toast(e.message, 'bad');
-			refreshLive();
-		}
-	}
-
 	/** Дробление: каждый выбранный скин меняется на parts случайных скинов подешевле. */
 	async function splitSelected(parts) {
 		const items = stakeItems();
@@ -612,7 +572,6 @@
 		S.splitOpen = false;
 		$('spinBtn').disabled = true;
 		renderSelectionTools();
-		renderBuy();
 
 		let result;
 		try {
@@ -628,7 +587,6 @@
 		}
 		catch (e) {
 			S.spinning = false;
-			renderBuy();
 			toast(e.message, 'bad');
 			await refreshLive();
 			return;
@@ -760,21 +718,6 @@
 			}
 		});
 		$('spinBtn').addEventListener('click', spin);
-		$('buyBtn').addEventListener('click', buyTarget);
-		// "По карману": самые дорогие скины, на которые хватает баланса
-		$('fAffordable').addEventListener('click', () => {
-			if (!(run().balance > 0)) {
-				toast('На балансе пусто — продай скин или забери выигрыш в «Креше»');
-				return;
-			}
-			clearMultiplier();
-			S.filter.min = '';
-			S.filter.max = run().balance.toFixed(2);
-			S.filter.sort = 'desc';
-			S.filter.reachable = false;
-			syncFilterInputs();
-			loadTargets();
-		});
 		$('moreBtn').addEventListener('click', () => loadTargets({ append: true }));
 
 		$('mults').addEventListener('click', event => {

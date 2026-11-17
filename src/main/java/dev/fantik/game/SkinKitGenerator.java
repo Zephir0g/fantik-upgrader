@@ -75,6 +75,24 @@ public class SkinKitGenerator {
 		return new Kit(items, remaining);
 	}
 
+	/**
+	 * Один скин на сумму выигрыша или награды: случайный среди стоящих 90–100% суммы, а если таких
+	 * нет — самый дорогой из тех, что по карману. Пусто, если сумма меньше самого дешёвого скина.
+	 */
+	public Optional<MarketItem> prize(BigDecimal value, Random random) {
+		if (value.compareTo(CENT) < 0) {
+			return Optional.empty();
+		}
+		for (double floorShare : new double[] { 0.9, 0.75 }) {
+			BigDecimal floor = value.multiply(BigDecimal.valueOf(floorShare)).setScale(2, RoundingMode.UP);
+			Optional<MarketItem> pick = market.randomInRange(floor.max(CENT), value, random);
+			if (pick.isPresent()) {
+				return pick;
+			}
+		}
+		return market.priciestAtMost(value);
+	}
+
 	/** Скин чуть дешевле потолка; коридор расширяется, если в узком никого нет. */
 	private Optional<MarketItem> pickBelow(BigDecimal ceiling, Set<String> taken, Random random) {
 		if (ceiling.compareTo(CENT) < 0) {

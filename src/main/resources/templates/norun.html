@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head(${sectionTitle})}"></head>
+
+<body class="page-norun">
+	<header th:replace="~{fragments/layout :: topbar(${section})}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="norun">
+		<section class="norun__card">
+			<p class="hero__kicker" th:text="${sectionTitle}">Креш</p>
+			<h1>Сначала начни забег</h1>
+			<p class="norun__lead" th:text="${sectionLead}">Описание раздела</p>
+
+			<div class="lastrun" th:if="${lastRun}">
+				<span class="status" th:classappend="'status--' + ${lastRun.status().toLowerCase()}"
+					th:text="${lastRun.statusTitle()}">Цель взята</span>
+				<span>Последний забег: <b
+						th:text="'$' + ${#numbers.formatDecimal(lastRun.netWorth(), 1, 'COMMA', 2, 'POINT')}">$0.00</b>
+					из <span
+						th:text="'$' + ${#numbers.formatDecimal(lastRun.goal(), 1, 'COMMA', 2, 'POINT')}">$1,000.00</span></span>
+				<a th:href="@{/runs}">Все забеги</a>
+			</div>
+
+			<p class="norun__hint">Быстрый старт — рогалик со случайным набором скинов:</p>
+			<div class="quickstart">
+				<form th:each="d : ${difficulties}" method="post" th:action="@{/start/roguelike}" class="quickstart__form">
+					<input type="hidden" name="difficulty" th:value="${d.id()}">
+					<input type="hidden" name="goal" th:value="${quickGoals.get(d.id())}">
+					<input type="hidden" name="next" th:value="'/' + ${section}">
+					<button class="quickstart__btn" type="submit">
+						<span class="quickstart__title" th:text="${d.title()}">Турист</span>
+						<span class="quickstart__money"
+							th:text="'$' + ${#numbers.formatInteger(d.startBudget(), 1, 'WHITESPACE')}">$1 000</span>
+						<span class="quickstart__goal"
+							th:text="'цель $' + ${#numbers.formatInteger(quickGoals.get(d.id()), 1, 'WHITESPACE')} + ' · комиссия ' + ${#numbers.formatDecimal(d.houseEdge() * 100, 1, 0)} + '%'">цель
+							$10 000</span>
+					</button>
+				</form>
+			</div>
+			<p class="norun__more"><a th:href="@{/}">Другая цель или режим «Свой инвентарь» →</a></p>
+		</section>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+</body>
+
+</html>

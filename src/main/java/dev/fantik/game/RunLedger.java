@@ -21,6 +21,7 @@ import dev.fantik.game.repo.UpgradeRecordRepository;
 import dev.fantik.market.MarketItem;
 import dev.fantik.market.MarketService;
 import dev.fantik.market.PriceService;
+import dev.fantik.progress.AchievementService;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,15 +43,17 @@ class RunLedger {
 	private final UpgradeRecordRepository upgrades;
 	private final MarketService market;
 	private final CrashEngine crash;
+	private final AchievementService achievements;
 	private final FantikProperties.Game rules;
 
 	RunLedger(GameRunRepository runs, InventoryItemRepository items, UpgradeRecordRepository upgrades,
-			MarketService market, CrashEngine crash, FantikProperties properties) {
+			MarketService market, CrashEngine crash, AchievementService achievements, FantikProperties properties) {
 		this.runs = runs;
 		this.items = items;
 		this.upgrades = upgrades;
 		this.market = market;
 		this.crash = crash;
+		this.achievements = achievements;
 		this.rules = properties.game();
 	}
 
@@ -78,7 +81,7 @@ class RunLedger {
 	void abandonActive(String playerId) {
 		lockActive(playerId).ifPresent(run -> {
 			crash.forfeit(run); // ракета в воздухе — ставка сгорает вместе с забегом
-			settle(run);        // фиксирует итоговый капитал; заодно забег может оказаться уже выигранным
+			settle(run, false); // фиксирует итоговый капитал; заодно забег может оказаться уже выигранным
 			if (run.isActive()) {
 				run.finish(RunStatus.ABANDONED);
 			}
@@ -175,8 +178,20 @@ class RunLedger {
 	 * цель можно взять и просто на росте рынка.
 	 */
 	GameStateView settle(GameRun run) {
+		return settle(run, true);
+	}
+
+	/**
+	 * @param notify отдать в ответе свежие достижения и пометить их показанными. Серверные страницы
+	 *               передают false, иначе уведомления пропадут раньше, чем их покажет JS.
+	 */
+	GameStateView settle(GameRun run, boolean notify) {
 		crash.settleIfOver(run);
-		List<ItemView> inventory = items.findByRunId(run.getId()).stream()
+		List<InventoryItem> owned = items.findByRunId(run.getId());
+		if (run.isActive() && achievements.onInventory(run, owned)) {
+			owned = items.findByRunId(run.getId()); // за нож или перчатки пришла награда
+		}
+		List<ItemView> inventory = owned.stream()
 				.map(this::toItemView)
 				.sorted(Comparator.comparing(ItemView::price).reversed().thenComparing(ItemView::id))
 				.toList();
@@ -196,13 +211,17 @@ class RunLedger {
 				}
 			}
 		}
+		if (!run.isActive()) {
+			achievements.onRunFinished(run);
+		}
 		List<UpgradeView> history = upgrades.findTop30ByRunIdOrderByIdDesc(run.getId()).stream()
 				.map(UpgradeView::of)
 				.toList();
 		return new GameStateView(toRunView(run, inventoryValue, netWorth, inPlay), inventory, history,
 				new GameStateView.Rules(rules.minChance(), rules.maxChance(), rules.maxStakeItems(),
 						rules.splitParts(), rules.splitMinPiece()),
-				market.feed(), crash.current(run.getId()).orElse(null));
+				market.feed(), crash.current(run).orElse(null), achievements.profileView(run.getPlayerId()),
+				notify ? achievements.drainUnseen(run.getPlayerId()) : List.of());
 	}
 
 	RunView toRunView(GameRun run, BigDecimal inventoryValue, BigDecimal netWorth, BigDecimal inPlay) {

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Достижения')}"></head>
+
+<body class="page-achievements">
+	<header th:replace="~{fragments/layout :: topbar('achievements')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="runs">
+		<section class="profile-card">
+			<div class="profile-card__level">
+				<span class="profile-card__badge" th:text="${profile.level()}">1</span>
+				<div>
+					<p class="hero__kicker">Уровень игрока</p>
+					<div class="profile-card__bar"><i th:style="'width:' + ${profile.levelPercent()} + '%'"></i></div>
+					<p class="profile-card__xp"
+						th:text="${profile.levelXp()} + ' / ' + ${profile.levelSize()} + ' XP до следующего уровня · всего ' + ${profile.xp()} + ' XP'">
+						0 / 100 XP</p>
+				</div>
+			</div>
+			<dl class="career">
+				<div>
+					<dt>Достижения</dt>
+					<dd><span th:text="${profile.unlocked()}">0</span> из <span th:text="${profile.total()}">19</span></dd>
+				</div>
+				<div>
+					<dt>Прокрутов</dt>
+					<dd th:text="${profile.spins()}">0</dd>
+				</div>
+				<div>
+					<dt>Лучшая серия апгрейдов</dt>
+					<dd th:text="${profile.bestWinStreak()}">0</dd>
+				</div>
+				<div>
+					<dt>Лучший вывод в креше</dt>
+					<dd th:text="${profile.bestCashout()} ? ${#numbers.formatDecimal(profile.bestCashout(), 1, 2)} + '×' : '—'">—</dd>
+				</div>
+			</dl>
+			<p class="profile-card__note">Опыт дают апгрейды, полёты ракеты и достижения. За каждое достижение —
+				случайный скин в текущий забег: награда считается в процентах от стартового капитала, поэтому
+				одинаково ощутима и на $10, и на $1000. Каждое достижение открывается один раз.</p>
+		</section>
+
+		<section class="ach-group" th:each="group : ${groups}">
+			<h2><span th:text="${group.title()}">Апгрейдер</span> <span class="count"
+					th:text="${group.unlockedCount()} + ' / ' + ${group.entries().size()}">0 / 5</span></h2>
+			<div class="ach-grid">
+				<article class="ach" th:each="a : ${group.entries()}" th:classappend="${a.unlocked()} ? 'is-unlocked'">
+					<span class="ach__icon" th:text="${a.icon()}">🎰</span>
+					<div class="ach__body">
+						<h3 th:text="${a.title()}">Первый прокрут</h3>
+						<p th:text="${a.description()}">Сделай первый апгрейд</p>
+						<p class="ach__reward" th:if="${a.unlocked() and a.rewardName() != null}">
+							🎁 <span th:text="${a.rewardName()}">AK-47 | Redline</span>
+							<b th:text="'$' + ${#numbers.formatDecimal(a.rewardPrice(), 1, 'COMMA', 2, 'POINT')}">$5.00</b>
+						</p>
+						<p class="ach__reward" th:if="${a.unlocked() and a.rewardName() == null}">Открыто
+							<time th:attr="data-ts=${a.unlockedAtMs()}">—</time></p>
+						<p class="ach__reward ach__reward--locked" th:unless="${a.unlocked()}"
+							th:text="${a.rewardPercent() > 0} ? 'Награда: скин на ' + ${a.rewardPercent()} + '% стартового капитала' : 'Награда: значок'">
+							Награда</p>
+					</div>
+				</article>
+			</div>
+		</section>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+</body>
+
+</html>

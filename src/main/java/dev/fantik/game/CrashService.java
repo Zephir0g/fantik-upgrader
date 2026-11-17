@@ -2,6 +2,8 @@ package dev.fantik.game;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.Optional;
 
 import dev.fantik.game.RunLedger.Stake;
@@ -14,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Игра "Креш": ставишь скины и/или баланс, ракета взлетает, множитель растёт. Успел забрать до
- * падения — получаешь ставку, умноженную на множитель, на баланс; не успел — ставка сгорает.
+ * падения — на ставку, умноженную на множитель, сразу покупается скин; не успел — ставка сгорает.
  * Играется на том же инвентаре и балансе, что и апгрейд, и с той же комиссией забега.
  */
 @Service
@@ -22,6 +24,7 @@ public class CrashService {
 
 	private final RunLedger ledger;
 	private final CrashEngine engine;
+	private final SecureRandom random = new SecureRandom();
 
 	public CrashService(RunLedger ledger, CrashEngine engine) {
 		this.ledger = ledger;
@@ -44,7 +47,7 @@ public class CrashService {
 			if (run.isActive()) {
 				engine.settleIfOver(run);
 			}
-			return engine.current(run.getId());
+			return engine.current(run);
 		});
 	}
 
@@ -58,11 +61,12 @@ public class CrashService {
 		BigDecimal auto = checkAutoCashout(request.autoCashout());
 		Stake stake = ledger.collectStake(run, request.itemIds(), request.balanceAmount());
 		ledger.burn(run, stake);
-		engine.start(run, stake.total(), stake.label(), auto);
+		String clientSeed = request.clientSeed() != null ? request.clientSeed() : randomClientSeed();
+		engine.start(run, stake.total(), stake.label(), auto, clientSeed);
 		return view(run);
 	}
 
-	/** "Забрать": если ракета ещё летит — выигрыш на баланс, если уже упала — в ответе будет проигрыш. */
+	/** "Забрать": если ракета ещё летит — скин на сумму выигрыша, если уже упала — в ответе будет проигрыш. */
 	@Transactional
 	public CrashStateView cashOut(String playerId) {
 		GameRun run = ledger.requireActive(playerId);
@@ -72,7 +76,14 @@ public class CrashService {
 
 	private CrashStateView view(GameRun run) {
 		// settle сам досчитает раунд, если тот уже закончился по времени
-		return new CrashStateView(ledger.settle(run), engine.recent(run.getId()));
+		var game = ledger.settle(run);
+		return new CrashStateView(game, engine.recent(run), run.isActive() ? engine.nextSeedHash(run) : null);
+	}
+
+	private String randomClientSeed() {
+		byte[] bytes = new byte[8];
+		random.nextBytes(bytes);
+		return HexFormat.of().formatHex(bytes);
 	}
 
 	private BigDecimal checkAutoCashout(BigDecimal requested) {

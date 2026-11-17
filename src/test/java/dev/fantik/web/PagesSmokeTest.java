@@ -53,8 +53,16 @@ class PagesSmokeTest {
 		assertThat(home.body()).doesNotContain("100 000", "1 000 000");
 
 		// Без забега на страницу апгрейдера не пускает — возвращает на старт
-		assertThat(get("/play").uri().getPath()).isEqualTo("/");
-		assertThat(get("/crash").uri().getPath()).isEqualTo("/");
+		// Без забега игровые вкладки не уводят на главную, а предлагают быстрый старт
+		for (String tab : new String[] { "/play", "/crash", "/shop" }) {
+			HttpResponse<String> page = get(tab);
+			assertThat(page.statusCode()).isEqualTo(200);
+			assertThat(page.uri().getPath()).isEqualTo(tab);
+			assertThat(page.body()).contains("Сначала начни забег", "name=\"next\" value=\"" + tab + "\"");
+		}
+		HttpResponse<String> achievementsPage = get("/achievements");
+		assertThat(achievementsPage.statusCode()).isEqualTo(200);
+		assertThat(achievementsPage.body()).contains("Первый прокрут", "Уровень игрока");
 		assertThat(get("/api/game/state").statusCode()).isEqualTo(404);
 
 		HttpResponse<String> started = postForm("/start/roguelike", "difficulty=regular&goal=1000");
@@ -69,8 +77,9 @@ class PagesSmokeTest {
 
 		HttpResponse<String> crashPage = get("/crash");
 		assertThat(crashPage.statusCode()).isEqualTo(200);
-		assertThat(crashPage.body()).contains("crashCanvas", "Запустить ракету");
-		assertThat(get("/api/crash/state").body()).contains("\"recent\":[]", "\"crash\":null");
+		assertThat(crashPage.body()).contains("crashCanvas", "Запустить ракету", "fairStrip");
+		assertThat(get("/shop").body()).contains("Витрина", "shop.js");
+		assertThat(get("/api/crash/state").body()).contains("\"recent\":[]", "\"crash\":null", "\"nextSeedHash\":\"");
 		// Ракету ещё не запускали — опросу нечего вернуть
 		assertThat(get("/api/crash/tick").statusCode()).isEqualTo(204);
 

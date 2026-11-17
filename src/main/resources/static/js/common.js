@@ -196,18 +196,66 @@ window.Fantik = (() => {
 		setTimeout(() => node.remove(), 4500);
 	}
 
-	/** Карточка скина: и для инвентаря, и для витрины. */
-	function cardHtml(view, { attrs = '', extraClass = '', chance = false } = {}) {
+	/**
+	 * Карточка скина: и для инвентаря, и для витрины. По умолчанию сама карточка — кнопка; с
+	 * {@code footer} (например, кнопкой "Купить") она становится блоком, чтобы не вкладывать кнопку в кнопку.
+	 */
+	function cardHtml(view, { attrs = '', extraClass = '', chance = false, footer = '' } = {}) {
 		const rarity = /^#[0-9a-f]{3,8}$/i.test(view.rarityColor || '') ? view.rarityColor : '#6b6489';
 		const flags = (view.stattrak ? '<span class="skin__flag skin__flag--st">ST</span>' : '')
 			+ (view.souvenir ? '<span class="skin__flag skin__flag--sv">SV</span>' : '');
-		return `<button type="button" class="skin${extraClass}" style="--rarity:${rarity}" title="${escapeHtml(view.name)}" ${attrs}>
+		const tag = footer ? 'div' : 'button';
+		return `<${tag} ${footer ? '' : 'type="button" '}class="skin${extraClass}" style="--rarity:${rarity}" title="${escapeHtml(view.name)}" ${attrs}>
 			<span class="skin__top"><span>${escapeHtml(view.wear || '')}</span>${flags}${chance ? '<span class="skin__chance" hidden></span>' : ''}</span>
 			<img class="skin__img" loading="lazy" decoding="async" src="${escapeHtml(image(view.image, '200fx150f'))}" alt="">
 			<span class="skin__title">${escapeHtml(view.title)}</span>
 			<span class="skin__sub">${escapeHtml(view.subtitle || ' ')}</span>
 			<span class="skin__price">${money(view.price)}</span>
-		</button>`;
+			${footer}
+		</${tag}>`;
+	}
+
+	// ---------- прогресс: уровень и достижения ----------
+
+	const shownUnlocks = new Set();
+
+	/** Уровень в шапке и всплывающие уведомления о новых достижениях — после каждого ответа сервера. */
+	function renderProgress(state) {
+		const profile = state && state.profile;
+		if (profile) {
+			setText('levelBadge', String(profile.level));
+			setText('levelXp', `${profile.levelXp} / ${profile.levelSize} XP`);
+			const fill = document.getElementById('levelFill');
+			if (fill) {
+				fill.style.width = `${Math.min(100, profile.levelXp / Math.max(1, profile.levelSize) * 100)}%`;
+			}
+		}
+		for (const unlock of (state && state.unlocked) || []) {
+			if (shownUnlocks.has(unlock.code)) {
+				continue;
+			}
+			shownUnlocks.add(unlock.code);
+			achievementToast(unlock);
+		}
+	}
+
+	function achievementToast(unlock) {
+		const box = document.getElementById('toasts');
+		if (!box) {
+			return;
+		}
+		const node = document.createElement('a');
+		node.className = 'toast toast--achievement';
+		node.href = '/achievements';
+		const reward = unlock.rewardName
+			? `<span class="toast__reward"><img src="${escapeHtml(image(unlock.rewardImage, '128fx96f'))}" alt="">
+				Награда: ${escapeHtml(unlock.rewardName)} · <b>${money(unlock.rewardPrice)}</b></span>`
+			: '';
+		node.innerHTML = `<span class="toast__icon">${escapeHtml(unlock.icon)}</span>
+			<span class="toast__body"><small>Достижение открыто</small><b>${escapeHtml(unlock.title)}</b>
+			<span>${escapeHtml(unlock.description)}</span>${reward}</span>`;
+		box.append(node);
+		setTimeout(() => node.remove(), 7000);
 	}
 
 	const setText = (id, text) => {
@@ -263,5 +311,5 @@ window.Fantik = (() => {
 		modal.hidden = false;
 	}
 
-	return { money, escapeHtml, image, api, toast, cardHtml, renderHud, showEnd };
+	return { money, escapeHtml, image, api, toast, cardHtml, renderHud, showEnd, renderProgress };
 })();

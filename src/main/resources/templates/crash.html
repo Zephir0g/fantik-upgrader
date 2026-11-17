@@ -32,7 +32,17 @@
 					<div class="stage__readout">
 						<div class="stage__mult" id="crashMult">1.00×</div>
 						<div class="stage__note" id="crashNote">Собери ставку и запускай</div>
+						<div class="stage__could" id="crashCould" hidden></div>
 					</div>
+					<div class="prize" id="crashPrize" hidden></div>
+					<button class="stage__skip" id="crashSkip" type="button" hidden>Досмотреть быстрее ⏩</button>
+				</div>
+
+				<!-- Доказательство честности: хэш заранее, сид и пересчёт после раунда -->
+				<div class="fair" id="fairStrip">
+					<span class="fair__lock" aria-hidden="true">🔒</span>
+					<span class="fair__text" id="fairText">Готовлю честный раунд…</span>
+					<button class="fair__more" type="button" popovertarget="fairHelp">Как проверить?</button>
 				</div>
 
 				<div class="crash-controls">
@@ -79,8 +89,8 @@
 					<ul>
 						<li>Ставка — скины и/или часть баланса. С момента запуска она в игре.</li>
 						<li>Множитель растёт, пока ракета летит: ×2 примерно через 10 секунд, ×10 через 33.</li>
-						<li>Нажал «Забрать» до падения — ставка × множитель падает на баланс. На выигрыш можно
-							купить скины в апгрейдере.</li>
+						<li>Нажал «Забрать» до падения — на ставку × множитель сразу покупается скин, сдача падает на
+							баланс.</li>
 						<li>Ракета упала раньше — ставка сгорела. Упасть она может в любой момент, даже на старте.</li>
 						<li>Шанс долететь до множителя m равен (1 − комиссия) ÷ m. До ×2 — около половины раундов.</li>
 						<li>Автовывод забирает выигрыш сам, даже если закрыть вкладку.</li>
@@ -91,6 +101,30 @@
 		</div>
 
 	</main>
+
+	<!-- Подробности доказуемой честности -->
+	<div class="help-pop help-pop--wide" id="fairHelp" popover>
+		<h3>Почему множителю можно верить</h3>
+		<p>Точка падения определяется <b>до</b> твоей ставки и зашифрована. Сервер не может подкрутить её
+			после того, как увидел ставку или нажатие «Забрать».</p>
+		<ol>
+			<li>Сервер заранее придумывает секретный сид и показывает только его отпечаток — SHA-256.
+				Подобрать другой сид с тем же отпечатком невозможно.</li>
+			<li>Твой браузер добавляет свой сид, а раунды нумеруются. Поэтому сервер не знает заранее, какой
+				получится результат.</li>
+			<li>Множитель = функция от HMAC-SHA256(сид сервера, «твой сид:номер раунда»): первые 52 бита h,
+				множитель = ⌊(1 − комиссия) · 100 · 2<sup>52</sup> / (2<sup>52</sup> − h)⌋ / 100.</li>
+			<li>После раунда сервер раскрывает сид. Твой браузер сам считает SHA-256 и HMAC и сверяет — без
+				участия сервера.</li>
+		</ol>
+		<dl class="fair-values" id="fairValues"></dl>
+		<div class="fair-seed">
+			<span>Твой сид для следующих раундов: <code id="clientSeedText">—</code></span>
+			<button class="chip" type="button" id="clientSeedNew">Сменить</button>
+		</div>
+		<button class="btn btn--ghost btn--sm" type="button" popovertarget="fairHelp"
+			popovertargetaction="hide">Понятно</button>
+	</div>
 
 	<div th:replace="~{fragments/layout :: overlays}"></div>
 

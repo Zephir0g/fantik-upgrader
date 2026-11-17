@@ -4,31 +4,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * Математика "Креша".
- *
- * <p>Точка падения X распределена так, что P(X &ge; m) = (1 &minus; комиссия) / m для любого множителя m
- * с двумя знаками. Значит, на каком бы множителе игрок ни забирал, в среднем он получает
- * (1 &minus; комиссия) от ставки — ровно как в апгрейде. При комиссии 3% каждый 33-й раунд ракета
- * падает сразу, на 1.00.
+ * Время и деньги в "Креше". Сама точка падения считается в {@link ProvablyFair}: шанс долететь
+ * до множителя m там равен (1 &minus; комиссия) / m, поэтому, на каком бы множителе игрок ни
+ * забирал, в среднем он получает (1 &minus; комиссия) от ставки — ровно как в апгрейде.
  */
 public final class CrashMath {
 
-	/** Число равновероятных исходов генератора. */
-	public static final int UNIFORM_BOUND = 1_000_000_000;
-
-	private static final BigDecimal BOUND = BigDecimal.valueOf(UNIFORM_BOUND);
-
 	private CrashMath() {
-	}
-
-	/**
-	 * Точка падения из равномерного целого {@code 0..UNIFORM_BOUND-1}: (1 &minus; комиссия) / u,
-	 * где u = (n + 1) / BOUND лежит в (0, 1]. Округляется вниз до сотых, не ниже 1.00 и не выше потолка.
-	 */
-	public static BigDecimal crashPoint(int uniformBelowBound, BigDecimal houseEdge, BigDecimal maxMultiplier) {
-		BigDecimal raw = BigDecimal.ONE.subtract(houseEdge).multiply(BOUND)
-				.divide(BigDecimal.valueOf(uniformBelowBound + 1L), 2, RoundingMode.DOWN);
-		return raw.max(BigDecimal.ONE).min(maxMultiplier).setScale(2, RoundingMode.DOWN);
 	}
 
 	/** Множитель через {@code elapsedMs} после старта: e^(growth * t), вниз до сотых. */
@@ -45,7 +27,7 @@ public final class CrashMath {
 		return (long) Math.ceil(Math.log(multiplier.doubleValue()) / growthPerSecond * 1000.0);
 	}
 
-	/** Выплата: ставка на множитель, вниз до цента. */
+	/** Выигрыш: ставка на множитель, вниз до цента. */
 	public static BigDecimal payout(BigDecimal stake, BigDecimal multiplier) {
 		return stake.multiply(multiplier).setScale(2, RoundingMode.DOWN);
 	}

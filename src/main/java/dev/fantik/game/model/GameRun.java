@@ -79,6 +79,16 @@ public class GameRun {
 
 	private Instant finishedAt;
 
+	/**
+	 * Сид сервера для следующего раунда "Креша". Хранится в секрете, игроку заранее показывается
+	 * только его SHA-256 — так сервер обязуется не менять исход после ставки.
+	 */
+	@Column(length = 64)
+	private String crashSeed;
+
+	/** Номер последнего раунда "Креша" в этом забеге; входит в формулу точки падения. */
+	private Integer crashNonce;
+
 	protected GameRun() {
 	}
 
@@ -95,6 +105,24 @@ public class GameRun {
 		this.peakWorth = startWorth;
 		this.lastWorth = startWorth;
 		this.startedAt = Instant.now();
+	}
+
+	/** Сид следующего раунда; заводится при первом обращении. */
+	public String crashSeed(java.util.function.Supplier<String> generator) {
+		if (crashSeed == null) {
+			crashSeed = generator.get();
+		}
+		return crashSeed;
+	}
+
+	/** Сид израсходован раундом — следующий раунд получит новый. */
+	public void rotateCrashSeed(String next) {
+		this.crashSeed = next;
+	}
+
+	public long nextCrashNonce() {
+		this.crashNonce = (crashNonce == null ? 0 : crashNonce) + 1;
+		return crashNonce;
 	}
 
 	public boolean isActive() {

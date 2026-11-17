@@ -71,15 +71,14 @@
 
 				<button class="btn btn--spin" type="button" id="spinBtn" disabled>Апгрейд</button>
 				<p class="spin-hint" id="spinHint">Выбери ставку слева и цель справа</p>
-				<!-- Покупка выбранной цели с баланса по рыночной цене, без рулетки -->
-				<button class="btn btn--buy" type="button" id="buyBtn" disabled>Купить с баланса</button>
+				<p class="shop-link">Нужен конкретный скин? <a th:href="@{/shop}">Купи его в магазине →</a></p>
 				<label class="fast"><input type="checkbox" id="fastSpin"> Быстрая прокрутка</label>
 			</section>
 
 			<!-- Цели -->
 			<section class="panel panel--targets">
 				<header class="panel__head">
-					<h2>Цель апгрейда или покупки</h2>
+					<h2>Цель апгрейда</h2>
 					<span class="panel__sum" id="targetsTotal"></span>
 				</header>
 				<div class="filters">
@@ -101,8 +100,6 @@
 						<label class="check"><input type="checkbox" id="fReachable" checked> Только доступные для
 							ставки</label>
 						<div class="filters__chips">
-							<button class="chip" type="button" id="fAffordable"
-								title="Показать скины, на которые хватает баланса">По карману</button>
 							<button class="chip" type="button" id="fSort">Сначала дешёвые</button>
 						</div>
 					</div>

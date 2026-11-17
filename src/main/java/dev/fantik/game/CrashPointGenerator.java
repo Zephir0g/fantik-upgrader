@@ -1,29 +1,28 @@
 package dev.fantik.game;
 
 import java.math.BigDecimal;
-import java.security.SecureRandom;
 
 import dev.fantik.config.FantikProperties;
 import org.springframework.stereotype.Component;
 
-/** Выбирает, на каком множителе упадёт очередная ракета. Отдельный бин, чтобы тесты могли задать исход. */
+/** Считает, на каком множителе упадёт ракета. Отдельный бин, чтобы тесты могли задать исход. */
 public interface CrashPointGenerator {
 
-	BigDecimal next(BigDecimal houseEdge);
+	BigDecimal crashPoint(BigDecimal houseEdge, String serverSeed, String clientSeed, long nonce);
 
+	/** Настоящая формула: см. {@link ProvablyFair}. */
 	@Component
-	class Secure implements CrashPointGenerator {
+	class Fair implements CrashPointGenerator {
 
-		private final SecureRandom random = new SecureRandom();
 		private final BigDecimal maxMultiplier;
 
-		public Secure(FantikProperties properties) {
+		public Fair(FantikProperties properties) {
 			this.maxMultiplier = properties.crash().maxMultiplier();
 		}
 
 		@Override
-		public BigDecimal next(BigDecimal houseEdge) {
-			return CrashMath.crashPoint(random.nextInt(CrashMath.UNIFORM_BOUND), houseEdge, maxMultiplier);
+		public BigDecimal crashPoint(BigDecimal houseEdge, String serverSeed, String clientSeed, long nonce) {
+			return ProvablyFair.crashPoint(serverSeed, clientSeed, nonce, houseEdge, maxMultiplier);
 		}
 	}
 }
