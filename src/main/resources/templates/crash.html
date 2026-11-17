@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Креш')}"></head>
+
+<body class="page-crash">
+	<header th:replace="~{fragments/layout :: topbar('crash')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="play">
+
+		<section th:replace="~{fragments/layout :: hud}"></section>
+
+		<div class="board board--crash">
+
+			<!-- Инвентарь: отсюда собирается ставка -->
+			<section class="panel panel--inventory">
+				<header class="panel__head">
+					<h2>Инвентарь <span class="count" id="invCount">0</span></h2>
+					<span class="panel__sum" id="invValue">$0.00</span>
+				</header>
+				<div class="panel__tools">
+					<button class="chip" type="button" id="selectNone">Снять выбор</button>
+				</div>
+				<div class="grid" id="inventory"></div>
+			</section>
+
+			<!-- Ракета -->
+			<section class="panel panel--crash">
+				<div class="stage" id="stage">
+					<canvas id="crashCanvas" aria-label="Полёт ракеты"></canvas>
+					<div class="stage__readout">
+						<div class="stage__mult" id="crashMult">1.00×</div>
+						<div class="stage__note" id="crashNote">Собери ставку и запускай</div>
+					</div>
+				</div>
+
+				<div class="crash-controls">
+					<div class="slot" id="stakeSlot"></div>
+
+					<div class="crash-controls__side">
+						<div class="balance-row" id="balanceRow" hidden>
+							<label for="balanceInput">Добавить с баланса</label>
+							<div class="balance-row__controls">
+								<input type="number" id="balanceInput" min="0" step="0.01" value="0" inputmode="decimal">
+								<button class="chip" type="button" data-balance="0">0</button>
+								<button class="chip" type="button" data-balance="0.5">½</button>
+								<button class="chip" type="button" data-balance="1">Всё</button>
+							</div>
+						</div>
+
+						<div class="balance-row">
+							<label for="autoInput">Автовывод на множителе</label>
+							<div class="balance-row__controls">
+								<input type="number" id="autoInput" min="1.01" step="0.01" placeholder="не задан"
+									inputmode="decimal">
+								<button class="chip" type="button" data-auto="">Нет</button>
+								<button class="chip" type="button" data-auto="1.5">×1.5</button>
+								<button class="chip" type="button" data-auto="2">×2</button>
+								<button class="chip" type="button" data-auto="5">×5</button>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<button class="btn btn--spin" type="button" id="crashBtn" disabled>Запустить ракету</button>
+				<p class="spin-hint" id="crashHint">Выбери скины слева или добавь сумму с баланса</p>
+			</section>
+
+			<!-- История и правила -->
+			<section class="panel panel--rounds">
+				<header class="panel__head">
+					<h2>Последние полёты</h2>
+				</header>
+				<div class="rounds" id="crashRecent"></div>
+
+				<div class="rules">
+					<h3>Как это работает</h3>
+					<ul>
+						<li>Ставка — скины и/или часть баланса. С момента запуска она в игре.</li>
+						<li>Множитель растёт, пока ракета летит: ×2 примерно через 10 секунд, ×10 через 33.</li>
+						<li>Нажал «Забрать» до падения — ставка × множитель падает на баланс. На выигрыш можно
+							купить скины в апгрейдере.</li>
+						<li>Ракета упала раньше — ставка сгорела. Упасть она может в любой момент, даже на старте.</li>
+						<li>Шанс долететь до множителя m равен (1 − комиссия) ÷ m. До ×2 — около половины раундов.</li>
+						<li>Автовывод забирает выигрыш сам, даже если закрыть вкладку.</li>
+					</ul>
+				</div>
+			</section>
+
+		</div>
+
+	</main>
+
+	<div th:replace="~{fragments/layout :: overlays}"></div>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+	<script th:src="@{/js/crash.js}"></script>
+</body>
+
+</html>

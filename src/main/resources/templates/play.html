@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Апгрейдер')}"></head>
+
+<body class="page-play">
+	<header th:replace="~{fragments/layout :: topbar('play')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="play">
+
+		<section th:replace="~{fragments/layout :: hud}"></section>
+
+		<div class="board">
+
+			<!-- Инвентарь -->
+			<section class="panel panel--inventory">
+				<header class="panel__head">
+					<h2>Инвентарь <span class="count" id="invCount">0</span></h2>
+					<span class="panel__sum" id="invValue">$0.00</span>
+				</header>
+				<div class="panel__tools">
+					<button class="chip" type="button" id="selectNone">Снять выбор</button>
+					<button class="chip chip--gold" type="button" id="sellBtn" disabled>Продать выбранное</button>
+					<button class="chip chip--mint" type="button" id="splitBtn" disabled aria-expanded="false"
+						aria-controls="splitRow">Раздробить</button>
+				</div>
+				<!-- Дробление: выбранный скин меняется на несколько случайных подешевле -->
+				<div class="split-row" id="splitRow" hidden>
+					<p class="split-row__label">На сколько частей раздробить?</p>
+					<div class="split-row__chips" id="splitChips"></div>
+					<p class="split-row__hint" id="splitHint"></p>
+				</div>
+				<div class="grid" id="inventory"></div>
+			</section>
+
+			<!-- Рулетка -->
+			<section class="panel panel--upgrade">
+				<div class="wheel" id="wheel">
+					<svg viewBox="0 0 300 300" role="img" aria-label="Рулетка апгрейда">
+						<g id="wheelTicks" class="wheel__ticks"></g>
+						<circle class="wheel__track" cx="150" cy="150" r="124"></circle>
+						<circle class="wheel__win" id="wheelWin" cx="150" cy="150" r="124"></circle>
+						<g class="wheel__needle" id="wheelNeedle">
+							<path d="M150 2 L163 24 L150 52 L137 24 Z"></path>
+						</g>
+					</svg>
+					<div class="wheel__center">
+						<div class="wheel__chance" id="wheelChance">—</div>
+						<div class="wheel__mult" id="wheelMult">ставка → цель</div>
+					</div>
+				</div>
+
+				<div class="slots">
+					<div class="slot" id="stakeSlot"></div>
+					<div class="slots__arrow" aria-hidden="true">→</div>
+					<div class="slot" id="targetSlot"></div>
+				</div>
+
+				<div class="mults" id="mults" aria-label="Быстрый выбор цели по множителю"></div>
+
+				<div class="balance-row" id="balanceRow" hidden>
+					<label for="balanceInput">Добавить с баланса</label>
+					<div class="balance-row__controls">
+						<input type="number" id="balanceInput" min="0" step="0.01" value="0" inputmode="decimal">
+						<button class="chip" type="button" data-balance="0">0</button>
+						<button class="chip" type="button" data-balance="0.5">½</button>
+						<button class="chip" type="button" data-balance="1">Всё</button>
+					</div>
+				</div>
+
+				<button class="btn btn--spin" type="button" id="spinBtn" disabled>Апгрейд</button>
+				<p class="spin-hint" id="spinHint">Выбери ставку слева и цель справа</p>
+				<!-- Покупка выбранной цели с баланса по рыночной цене, без рулетки -->
+				<button class="btn btn--buy" type="button" id="buyBtn" disabled>Купить с баланса</button>
+				<label class="fast"><input type="checkbox" id="fastSpin"> Быстрая прокрутка</label>
+			</section>
+
+			<!-- Цели -->
+			<section class="panel panel--targets">
+				<header class="panel__head">
+					<h2>Цель апгрейда или покупки</h2>
+					<span class="panel__sum" id="targetsTotal"></span>
+				</header>
+				<div class="filters">
+					<input type="search" id="fSearch" placeholder="Поиск: AK-47, Doppler, Karambit…" autocomplete="off">
+					<div class="filters__row">
+						<input type="number" id="fMin" min="0" step="0.01" placeholder="Цена от" inputmode="decimal">
+						<input type="number" id="fMax" min="0" step="0.01" placeholder="Цена до" inputmode="decimal">
+						<select id="fCategory" aria-label="Категория">
+							<option value="">Все типы</option>
+							<option value="Pistols">Пистолеты</option>
+							<option value="Rifles">Винтовки</option>
+							<option value="SMGs">ПП</option>
+							<option value="Heavy">Тяжёлое</option>
+							<option value="Knives">Ножи</option>
+							<option value="Gloves">Перчатки</option>
+						</select>
+					</div>
+					<div class="filters__row filters__row--toggles">
+						<label class="check"><input type="checkbox" id="fReachable" checked> Только доступные для
+							ставки</label>
+						<div class="filters__chips">
+							<button class="chip" type="button" id="fAffordable"
+								title="Показать скины, на которые хватает баланса">По карману</button>
+							<button class="chip" type="button" id="fSort">Сначала дешёвые</button>
+						</div>
+					</div>
+				</div>
+				<div class="grid" id="targets"></div>
+				<button class="btn btn--ghost btn--block" type="button" id="moreBtn" hidden>Показать ещё</button>
+			</section>
+
+		</div>
+
+		<section class="panel history">
+			<header class="panel__head">
+				<h2>История апгрейдов</h2>
+			</header>
+			<div class="history__list" id="history"></div>
+		</section>
+
+	</main>
+
+	<div th:replace="~{fragments/layout :: overlays}"></div>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+	<script th:src="@{/js/play.js}"></script>
+</body>
+
+</html>

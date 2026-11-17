@@ -1,0 +1,9 @@
+# Render Blueprint: описание сервиса для https://render.com.
+# Render читает этот файл из репозитория, сам собирает Dockerfile и поднимает сайт.
+services:
+  - type: web
+    name: fantik-upgrader
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true

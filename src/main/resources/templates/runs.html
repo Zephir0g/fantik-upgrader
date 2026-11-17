@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Забеги')}"></head>
+
+<body class="page-runs">
+	<header th:replace="~{fragments/layout :: topbar('runs')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="runs">
+		<h1>Забеги</h1>
+
+		<dl class="career">
+			<div>
+				<dt>Всего забегов</dt>
+				<dd th:text="${career.runs()}">0</dd>
+			</div>
+			<div>
+				<dt>Цель взята</dt>
+				<dd th:text="${career.won()}">0</dd>
+			</div>
+			<div>
+				<dt>Лучший капитал</dt>
+				<dd th:text="'$' + ${#numbers.formatDecimal(career.bestPeak(), 1, 'COMMA', 2, 'POINT')}">$0.00</dd>
+			</div>
+			<div>
+				<dt>Удачных апгрейдов</dt>
+				<dd><span th:text="${career.upgradesWon()}">0</span> из <span th:text="${career.upgrades()}">0</span></dd>
+			</div>
+		</dl>
+
+		<p class="empty" th:if="${runs.isEmpty()}">Пока ни одного забега. <a th:href="@{/}">Начать первый</a></p>
+
+		<div class="table-wrap" th:unless="${runs.isEmpty()}">
+			<table class="table">
+				<thead>
+					<tr>
+						<th>№</th>
+						<th>Режим</th>
+						<th>Итог</th>
+						<th class="num">Старт</th>
+						<th class="num">Рекорд</th>
+						<th class="num">Финиш</th>
+						<th class="num">Цель</th>
+						<th class="num">Апгрейды</th>
+						<th>Начат</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr th:each="run : ${runs}">
+						<td th:text="${run.id()}">1</td>
+						<td>
+							<span th:text="${run.modeTitle()}">Рогалик</span>
+							<small th:if="${run.difficultyTitle()}" th:text="${run.difficultyTitle()}">Хардкор</small>
+							<small th:if="${run.steamName()}" th:text="${run.steamName()}">профиль</small>
+						</td>
+						<td><span class="status" th:classappend="'status--' + ${run.status().toLowerCase()}"
+								th:text="${run.statusTitle()}">Идёт</span></td>
+						<td class="num" th:text="'$' + ${#numbers.formatDecimal(run.startWorth(), 1, 'COMMA', 2, 'POINT')}">
+							$100.00</td>
+						<td class="num" th:text="'$' + ${#numbers.formatDecimal(run.peakWorth(), 1, 'COMMA', 2, 'POINT')}">
+							$100.00</td>
+						<td class="num" th:text="'$' + ${#numbers.formatDecimal(run.netWorth(), 1, 'COMMA', 2, 'POINT')}">
+							$0.00</td>
+						<td class="num" th:text="'$' + ${#numbers.formatDecimal(run.goal(), 1, 'COMMA', 2, 'POINT')}">$1,000.00</td>
+						<td class="num"><span th:text="${run.wins()}">0</span> / <span
+								th:text="${run.upgrades()}">0</span></td>
+						<td><time th:attr="data-ts=${run.startedAtMs()}">—</time></td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</main>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+</body>
+
+</html>

@@ -1,0 +1,23 @@
+# Сборка и все тесты на каждый push и pull request
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # Тесты не ходят в сеть: рынок поднимается из src/test/resources/market-cache
+      - name: Build and test
+        run: sh gradlew --no-daemon build

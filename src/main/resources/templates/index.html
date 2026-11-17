@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: head('Старт')}"></head>
+
+<body class="page-home">
+	<header th:replace="~{fragments/layout :: topbar('home')}"></header>
+	<div th:replace="~{fragments/layout :: ticker}"></div>
+
+	<main class="home">
+
+		<section class="hero">
+			<p class="hero__kicker">Симулятор апгрейдера скинов CS2</p>
+			<h1 class="hero__title">Раскрути набор<br>до <span class="hl">$10&nbsp;000</span></h1>
+			<p class="hero__lead">Настоящие скины и живые цены с рынка — и ни одного настоящего доллара.
+				Ставишь скины, крутишь рулетку, забираешь скин подороже. Или остаёшься ни с чем.</p>
+			<ul class="hero__facts">
+				<li><b>0 ₽</b> вложений: платить здесь негде и нечем</li>
+				<li><b>Живые цены</b> обновляются каждую минуту</li>
+				<li><b>Вывода нет</b>: выигрыш — это фантики</li>
+			</ul>
+		</section>
+
+		<div class="alert" th:if="${error}" th:text="${error}">Ошибка</div>
+
+		<section class="resume" th:if="${activeRun}">
+			<div class="resume__info">
+				<p class="resume__label">Забег в разгаре · <span th:text="${activeRun.modeTitle()}">Рогалик</span></p>
+				<p class="resume__worth">
+					<b th:text="'$' + ${#numbers.formatDecimal(activeRun.netWorth(), 1, 'COMMA', 2, 'POINT')}">$120.00</b>
+					<span>из <span
+							th:text="'$' + ${#numbers.formatDecimal(activeRun.goal(), 1, 'COMMA', 2, 'POINT')}">$1,000.00</span></span>
+				</p>
+			</div>
+			<div class="resume__actions">
+				<a class="btn btn--primary" th:href="@{/play}">Продолжить</a>
+				<form method="post" th:action="@{/abandon}" data-confirm="Сдаться и завершить текущий забег?">
+					<button class="btn btn--ghost" type="submit">Сдаться</button>
+				</form>
+			</div>
+		</section>
+
+		<section class="modes">
+
+			<form class="mode" method="post" th:action="@{/start/roguelike}" id="roguelikeForm"
+				th:attr="data-confirm=${activeRun != null} ? 'Текущий забег будет завершён. Начать новый?'">
+				<header class="mode__head">
+					<span class="mode__badge">Режим 1</span>
+					<h2>Рогалик</h2>
+					<p>Выдаём случайный набор скинов. Проиграл всё — забег окончен, следующий начнётся с новым
+						набором.</p>
+				</header>
+
+				<fieldset class="picks">
+					<legend>Сложность</legend>
+					<label class="pick" th:each="d, it : ${difficulties}">
+						<input type="radio" name="difficulty" th:value="${d.id()}" th:checked="${it.index == 1}"
+							th:attr="data-budget=${d.startBudget()}" required>
+						<span class="pick__body">
+							<span class="pick__title" th:text="${d.title()}">Завсегдатай</span>
+							<span class="pick__money"
+								th:text="'$' + ${#numbers.formatInteger(d.startBudget(), 1, 'WHITESPACE')}">$100</span>
+							<span class="pick__meta"
+								th:text="'комиссия ' + ${#numbers.formatDecimal(d.houseEdge() * 100, 1, 0)} + '%'">комиссия
+								3%</span>
+							<span class="pick__text" th:text="${d.tagline()}">Описание</span>
+						</span>
+					</label>
+				</fieldset>
+
+				<div class="mode__foot">
+					<label class="field field--inline">
+						<span>Цель</span>
+						<!-- Какие цели доступны для выбранной сложности и какая стоит по умолчанию, решает common.js -->
+						<select name="goal" id="roguelikeGoal">
+							<option th:each="g : ${goals}" th:value="${g}"
+								th:text="'$' + ${#numbers.formatInteger(g, 1, 'WHITESPACE')}">$1 000</option>
+						</select>
+					</label>
+					<button class="btn btn--primary" type="submit">Начать забег</button>
+				</div>
+			</form>
+
+			<form class="mode" method="post" enctype="multipart/form-data" th:action="@{/start/steam}"
+				th:attr="data-confirm=${activeRun != null} ? 'Текущий забег будет завершён. Начать новый?'">
+				<header class="mode__head">
+					<span class="mode__badge mode__badge--mint">Режим 2</span>
+					<h2>Свой инвентарь</h2>
+					<p>Игра читает твой открытый инвентарь CS2 и выдаёт виртуальные копии предметов. Комиссия
+						<span th:text="${steamEdgePercent}">5</span>%.</p>
+				</header>
+
+				<div class="alert" th:if="${steamError}" th:text="${steamError}">Ошибка импорта</div>
+
+				<label class="field">
+					<span>SteamID64 или ссылка на профиль</span>
+					<input type="text" name="steamRef" th:value="${steamRef}" maxlength="200"
+						placeholder="steamcommunity.com/id/… или 7656119…" autocomplete="off" spellcheck="false">
+				</label>
+
+				<div class="upload">
+					<div class="upload__head">
+						<label for="inventoryFile">Steam не отдаёт инвентарь? Загрузи его файлом</label>
+						<button class="help" type="button" popovertarget="steamFileHelp"
+							aria-label="Как сохранить инвентарь в файл" title="Как сохранить инвентарь в файл">?</button>
+					</div>
+					<input type="file" id="inventoryFile" name="inventoryFile"
+						accept=".json,.txt,application/json,text/plain" multiple>
+				</div>
+
+				<ul class="mode__notes">
+					<li>Инвентарь должен быть открытым в настройках приватности Steam.</li>
+					<li>Только чтение: без входа в Steam, без пароля и без трейдов.</li>
+					<li>С настоящими скинами ничего не происходит, что бы ни выпало на рулетке.</li>
+				</ul>
+
+				<div class="mode__foot">
+					<label class="field field--inline">
+						<span>Цель</span>
+						<select name="multiplier">
+							<option th:each="m, it : ${steamMultipliers}" th:value="${m}" th:selected="${it.index == 0}"
+								th:text="'Инвентарь ×' + ${m}">Инвентарь ×2</option>
+						</select>
+					</label>
+					<button class="btn btn--mint" type="submit">Импортировать и играть</button>
+				</div>
+			</form>
+
+		</section>
+
+		<section class="how">
+			<h2>Как это работает</h2>
+			<ol class="how__steps">
+				<li>
+					<b>Собери ставку</b>
+					<span>Отметь один или несколько скинов. Дорогой скин можно раздробить на несколько подешевле
+						или продать на баланс и ставить оттуда точную сумму.</span>
+				</li>
+				<li>
+					<b>Выбери цель</b>
+					<span>Любой скин подороже. Шанс = ставка ÷ цена цели, минус комиссия казино. Чем жирнее цель,
+						тем уже зелёный сектор.</span>
+				</li>
+				<li>
+					<b>Крути</b>
+					<span>Стрелка в зелёном — скин твой. Мимо — ставка сгорает. Капитал считается по живым ценам,
+						так что рынок тоже играет.</span>
+				</li>
+			</ol>
+		</section>
+
+	</main>
+
+	<!-- Подсказка по значку «?» рядом с загрузкой файла -->
+	<div class="help-pop" id="steamFileHelp" popover>
+		<h3>Как загрузить инвентарь файлом</h3>
+		<p>Steam не всегда отвечает на автоматические запросы игры (ошибка 429), даже если инвентарь открыт.
+			В обычном браузере та же ссылка открывается — поэтому инвентарь можно сохранить самому.</p>
+		<ol>
+			<li>Узнай свой SteamID64 — это 17 цифр. Они есть в ссылке на профиль вида
+				<code>steamcommunity.com/profiles/7656…</code>, а ещё в Steam: меню профиля → «Об аккаунте».</li>
+			<li>Открой в браузере ссылку, подставив свои цифры:
+				<code>steamcommunity.com/inventory/<b>твой_SteamID64</b>/730/2?l=english&amp;count=1000</code></li>
+			<li>Откроется страница с текстом. Сохрани её как файл: Ctrl+S.</li>
+			<li>Выбери этот файл кнопкой «Выбрать файлы». Поле со ссылкой на профиль можно оставить пустым.</li>
+			<li>Нажми «Импортировать и играть».</li>
+		</ol>
+		<p>Если предметов больше тысячи, Steam отдаёт их страницами — можно выбрать сразу несколько файлов.
+			Игра только читает файл: с настоящими скинами ничего не происходит.</p>
+		<button class="btn btn--ghost btn--sm" type="button" popovertarget="steamFileHelp"
+			popovertargetaction="hide">Понятно</button>
+	</div>
+
+	<footer th:replace="~{fragments/layout :: footer}"></footer>
+	<script th:src="@{/js/common.js}"></script>
+</body>
+
+</html>
